@@ -67,6 +67,8 @@ struct Sample: Identifiable {
     var fetching = false
     var updated = Date()
     var issues: [SectionID: String] = [:]
+    /// Why a section could not be read, also where the app itself stays quiet about it.
+    @ObservationIgnored var unread: [SectionID: String] = [:]
     let rows = RowStore(Demo.rows)
     var legacyInventory: [Row]? { didSet { legacyVersion += 1 } }
     @ObservationIgnored private var legacyVersion = 0
@@ -253,6 +255,7 @@ struct Sample: Identifiable {
         lastRead = [:]
         notice = ""
         issues = [:]
+        unread = [:]
         error = ""
         observed = ""
     }
@@ -264,6 +267,7 @@ struct Sample: Identifiable {
         legacyInventory = nil
         lastRead = [:]
         issues = [:]
+        unread = [:]
         firmware = ""
         update = nil
         run = nil
@@ -342,10 +346,12 @@ struct Sample: Identifiable {
                     if result.inventory && legacyInventory != result.legacy { legacyInventory = result.legacy }
                     rows[id] = records
                     lastRead[id] = started
+                    unread[id] = nil
                     if issues[id] != nil { issues[id] = nil }
                     if id == .overview { record(started) }
                 case .failure(let problem):
                     failures[id] = problem.localizedDescription
+                    if !(problem is CancellationError) { unread[id] = failures[id] }
                     // Before 25.7 there were no separate blocklists. Only their own page has to say so.
                     if id == .blocklists && requested != id { continue }
                     if !(problem is CancellationError), issues[id] != failures[id] { issues[id] = failures[id] }

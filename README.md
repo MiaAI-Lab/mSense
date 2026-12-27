@@ -119,7 +119,8 @@ Give the user only the privileges you need:
 | Outbound NAT | `Firewall: NAT: Source NAT` |
 | Live log | `Diagnostics: Logs: Firewall: Live View` |
 | DHCP leases | `Services: Dnsmasq DNS/DHCP: Settings`, `Services: DHCP: Kea(v4)` |
-| DNS overrides | `Services: Unbound` |
+| DNS overrides and DNS blocklists | `Services: Unbound` |
+| Download totals in Ask AI | `Diagnostics: Netflow configuration`, `Diagnostics: Network Insight` |
 | Services | `Status: Services` |
 | VPN | `VPN: WireGuard: Configuration` |
 | Updates | `System: Firmware` |

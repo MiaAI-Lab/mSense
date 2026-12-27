@@ -124,6 +124,23 @@ import XCTest
         XCTAssertEqual(assistant.messages.last?.role, .assistant)
     }
 
+    func testUnreadableSectionsSayWhy() throws {
+        let model = Monitor()
+        func blocklists() throws -> String {
+            let data = Data(try AIContext.data(model, refs: AIRefs(), forms: [:], extra: []).utf8)
+            let root = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            return root["DNS Blocklists"] as? String ?? "a list"
+        }
+        XCTAssertEqual(try blocklists(), "a list", "Nothing set up is not the same as not readable")
+        model.rows[.blocklists] = nil
+        model.unread[.blocklists] = "Access denied. Check the API user’s privileges."
+        XCTAssertTrue(try blocklists().contains("no privilege"))
+        model.unread[.blocklists] = "This endpoint is unavailable on this firewall."
+        XCTAssertTrue(try blocklists().contains("this OPNsense version"))
+        model.unread[.blocklists] = "Could not reach 203.0.113.9"
+        XCTAssertEqual(try blocklists(), "could not be read this time", "Error texts can hold an address")
+    }
+
     func testTrafficIsReadOnRequestAndShown() async throws {
         let assistant = Assistant()
         var asked: [Bool] = []

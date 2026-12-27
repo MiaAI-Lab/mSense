@@ -74,6 +74,16 @@ import Foundation
     ]
     static func section(_ extra: String) -> SectionID? { extras[extra]?.0 }
 
+    /// Only these fixed reasons are passed on, as an error text could hold an address.
+    static func missing(_ problem: String?) -> String {
+        let problem = problem ?? ""
+        if problem.hasPrefix("Access denied") { return "could not be read: the API user has no privilege for it" }
+        if problem.contains("unavailable on this firewall") {
+            return "could not be read: this OPNsense version doesn't offer it to apps"
+        }
+        return "could not be read this time"
+    }
+
     static func local(_ list: String) -> Bool {
         list.csv.allSatisfy { entry in
             let host = String(entry.lowercased().prefix { $0 != "/" && $0 != "%" })
@@ -92,7 +102,7 @@ import Foundation
         for (section, prefix, keys) in columns {
             let source = section == .rules ? model.customRules : model.rows[section] ?? []
             guard model.rows[section] != nil else {
-                root[section.rawValue] = "not available"
+                root[section.rawValue] = missing(model.unread[section])
                 continue
             }
             root[section.rawValue] = source.prefix(400).map { row in
@@ -195,6 +205,12 @@ import Foundation
         - To block ads, trackers or unwanted websites for the whole network, add a blocklist with one well-kept list \
         that rarely breaks websites, unless one that does this is already on. It works for devices that use this \
         firewall for DNS. If blocklist isn't under "editors", this firewall can't do it here.
+        - Whether ads are blocked is in "DNS Blocklists". One that is enabled and has lists or domains means yes, for \
+        devices that use this firewall for DNS and only while Unbound is running. An empty list means that nothing is set up, \
+        so say no plainly and offer to add one.
+        - Where the data says "could not be read", say that you can't see that part and give the reason. For a missing \
+        privilege, name the page and say that it is added in OPNsense under System, Access, Users. For the DNS \
+        Blocklists page it is "Services: Unbound". Never present a part you can't see as if it were empty.
         - In "Traffic per day", what the internet interface (usually WAN) received is what was downloaded, and what \
         it sent is what was uploaded. mSense shows the days in a chart below your answer, so give the number that was \
         asked for and don't list every day. A day without an entry wasn't recorded. If recording is off, say that \
