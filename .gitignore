@@ -1,0 +1,19 @@
+.build/
+.swiftpm/
+.DS_Store
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.app/
+*.dmg
+*.zip
+*.ipa
+*.log
+
+# Private: API keys, firewall backups and certificates
+.env*
+*apikey*.txt
+config-*.xml
+*.pem
+*.p12
+*.mobileprovision

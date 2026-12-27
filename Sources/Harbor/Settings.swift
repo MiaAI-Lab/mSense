@@ -1,0 +1,228 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+extension Profile {
+    mutating func importCredentials(_ data: Data) throws {
+        guard data.count < 16384, let file = String(data: data, encoding: .utf8) else {
+            throw Problem("Choose the small text file downloaded when you created an OPNsense API key.")
+        }
+        var entries: Row = [:]
+        for line in file.split(whereSeparator: \.isNewline) {
+            let pair = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            if pair.count == 2 {
+                let name = String(pair[0]).clean.lowercased().trimmingCharacters(
+                    in: CharacterSet(charactersIn: "\u{FEFF}"))
+                if entries[name] != nil { throw Problem("The file contains more than one set of credentials.") }
+                entries[name] = String(pair[1]).clean.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+            }
+        }
+        guard let key = entries["key"], !key.isEmpty, let secret = entries["secret"], !secret.isEmpty else {
+            throw Problem("The file must include key= and secret= on separate lines.")
+        }
+        self.key = key
+        self.secret = secret
+    }
+}
+
+private struct ForgetStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        content.buttonStyle(.plain).foregroundStyle(Color.coral)
+    }
+}
+
+struct ConnectionSheet: View {
+    var model: Monitor
+    @State var draft: Profile
+    @State private var confirm = false
+    @State private var importing = false
+    @Environment(Workspace.self) private var ui: Workspace?
+    @AppStorage("aiProvider") private var ai = ""
+    @State private var info = ""
+    @State private var issue = ""
+    @AppStorage("harborStyle") var style = Theme.standard
+    @AppStorage(Accent.key) private var accentHex = Accent.standard
+    @AppStorage("auto") var auto = true
+    @AppStorage("showHarborMenu") var menu = false
+    @Environment(\.dismiss) var dismiss
+    var changed: Bool {
+        !model.live || model.profile.key != draft.key || model.profile.secret != draft.secret
+            || model.profile.address != draft.address || model.profile.pin != draft.pin
+    }
+    var importButton: some View {
+        Button("Import key", systemImage: "key") { importing = true }.buttonStyle(Quiet())
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 11) {
+                AppMark()
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("mSense settings").titleFont(20)
+                    Text(model.live ? "OPNsense " + model.firmware : "Connect your first firewall").smallText()
+                }
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(Quiet())
+            }
+            if model.previewMode {
+                Adaptive {
+                    Text("You’re practicing with sample data.").fontWeight(.medium)
+                    RowSpacer()
+                    Button("Return to firewall") {
+                        dismiss()
+                        Task { await model.returnFromDemo() }
+                    }.buttonStyle(Primary()).environment(\.tall, true)
+                }.panel()
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text("Firewall connection").titleFont(15)
+                        Spacer()
+
+                        Button("Import key file", systemImage: "doc.badge.plus") { importing = true }
+                            .buttonStyle(Quiet()).fixedSize()
+                    }
+                    Grid(alignment: .leading, verticalSpacing: 11) {
+                        GridRow {
+                            Text("Address").fontWeight(.medium)
+                            TextField("https://firewall.local", text: $draft.address).inputStyle()
+                                .onChange(of: draft.address) {
+                                    draft.pin = ""
+                                    draft.key = ""
+                                    draft.secret = ""
+                                    model.observed = ""
+                                    issue = ""
+                                    info = ""
+                                    model.error = ""
+                                }
+                        }
+                        GridRow {
+                            Text("API key").fontWeight(.medium)
+                            SecureField("Key", text: $draft.key).inputStyle()
+                        }
+                        GridRow {
+                            Text("API secret").fontWeight(.medium)
+                            SecureField("Secret", text: $draft.secret).inputStyle()
+                        }
+                    }
+                    if !info.isEmpty { Text(info).smallText() }
+                    if !issue.isEmpty || !model.error.isEmpty {
+                        Text(issue.isEmpty ? model.error : issue).foregroundStyle(Color.coral).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if !model.observed.isEmpty {
+                        Text(model.observed).font(.ui(11, design: .monospaced)).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Toggle(
+                            "I verified this fingerprint against the firewall certificate",
+                            isOn: Binding(
+                                get: { draft.pin == model.observed }, set: { draft.pin = $0 ? model.observed : "" }))
+                    } else if !draft.pin.isEmpty {
+                        DisclosureGroup("Pinned certificate · SHA-256") {
+                            Text(draft.pin).font(.caption.monospaced()).textSelection(.enabled)
+                        }.smallText()
+                    }
+                    Text(
+                        "Create a key from the user’s row in System → Access → Users. Credentials are stored in "
+                            + ("your login") + " Keychain after a successful API read."
+                    ).smallText().fixedSize(horizontal: false, vertical: true)
+                    ActionBar {
+                        if model.live {
+                            Button("Forget firewall", role: .destructive) { confirm = true }.modifier(ForgetStyle())
+
+                            Button("Try demo") {
+                                dismiss()
+                                model.tryDemo()
+                            }.buttonStyle(Quiet())
+                        }
+                        RowSpacer()
+                        if model.busy { ProgressView().controlSize(.small) }
+                        Button(model.live && !changed ? "Test connection" : "Connect") {
+                            Task {
+                                issue = ""
+                                let test = !changed
+                                draft.key = draft.key.clean
+                                draft.secret = draft.secret.clean
+                                if test { await model.refresh() } else { await model.refresh(connecting: draft) }
+                                if model.error.isEmpty {
+                                    if test {
+                                        info =
+                                            "Connected. \(model.rows.count) sections loaded, \(model.issues.count) unavailable."
+                                    } else {
+                                        dismiss()
+                                    }
+                                }
+                            }
+                        }.buttonStyle(Primary())
+                            .disabled(
+                                draft.key.isEmpty || draft.secret.isEmpty
+                                    || (!model.observed.isEmpty && draft.pin != model.observed))
+                    }
+                }.panel()
+            }
+            VStack(alignment: .leading, spacing: 13) {
+                Adaptive {
+                    Text("Appearance").fontWeight(.medium)
+                    RowSpacer()
+                    GlassTabs(
+                        items: Theme.allCases.map { .init(id: $0.rawValue, title: $0.rawValue) }, selection: $style,
+                        fill: true
+                    ).modifier(RowWidth(width: 320))
+                }
+                Divider()
+                Adaptive {
+                    Text("Accent color").fontWeight(.medium).fixedSize()
+                    RowSpacer()
+                    AccentPicker()
+                }
+                Divider()
+
+                HStack {
+                    Text("Auto-refresh").fontWeight(.medium)
+                    Spacer()
+                    Text("Traffic every 4 seconds").smallText()
+                    Toggle("Auto-refresh", isOn: $auto).toggleStyle(.switch).labelsHidden()
+                }
+
+                Divider()
+                HStack {
+                    Text("Show mSense in the menu bar").fontWeight(.medium)
+                    Spacer()
+                    Toggle("Show mSense in the menu bar", isOn: $menu).toggleStyle(.switch).labelsHidden()
+                }
+                Divider()
+                HStack {
+                    Text("AI assistant").fontWeight(.medium)
+                    Spacer()
+                    Text(AIProvider(rawValue: ai)?.title ?? "Not set up").smallText()
+                    Button(ai.isEmpty ? "Set up" : "Change") {
+                        dismiss()
+                        ui?.ask()
+                        ui?.choosingAI = true
+                    }.buttonStyle(Quiet(small: true))
+                }
+            }.panel()
+        }.sheetFit(545, padding: 23, height: 840)
+            .tint(Color.accent).disabled(model.busy).interactiveDismissDisabled(model.busy)
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
+                do {
+                    let url = try result.get()
+                    let accessed = url.startAccessingSecurityScopedResource()
+                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                    guard (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) < 16384 else {
+                        throw Problem("Choose the original API key file.")
+                    }
+                    try draft.importCredentials(Data(contentsOf: url))
+                    issue = ""
+                    info = "Key and secret imported. Check the address before connecting."
+                } catch { issue = error.localizedDescription }
+            }
+            .alert("Forget this firewall?", isPresented: $confirm) {
+                Button("Forget firewall", role: .destructive) {
+                    model.disconnect()
+                    if !model.live { dismiss() }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Its address, key and secret are removed from this device’s Keychain.")
+            }
+    }
+}

@@ -1,0 +1,82 @@
+import SwiftUI
+
+struct Review: View {
+    @Environment(Monitor.self) var model
+    let change: Change
+    let timed: Bool
+    @Binding var confirmed: Bool
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    Badge(title: change.headline, tone: change.intent == .remove ? .coral : .accent)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(change.title).titleFont(17).textSelection(.enabled)
+                    }
+                    Spacer()
+                    if change.intent != .remove {
+                        Badge(
+                            title: change.fields.isEnabled ? "Enabled" : "Disabled",
+                            tone: change.fields.isEnabled ? .lime : .dim)
+                    }
+                }
+                if change.resource == .rule { RuleSentence(change: change) }
+                if timed {
+                    Notice(
+                        message:
+                            "You’ll have up to 60 seconds to confirm. OPNsense will attempt to restore the previous filter configuration if you don’t keep the change. Avoid simultaneous edits.",
+                        icon: "clock.arrow.circlepath", tint: .accent)
+                }
+                if timed && model.live && model.managed.isEmpty && change.intent.creating {
+                    Notice(
+                        message:
+                            "For your first native rule, save it disabled first. If no filter configuration exists yet, the firewall may not be able to restore it.",
+                        icon: "exclamationmark.triangle.fill", tint: .amber)
+                }
+                if model.live {
+                    Text(
+                        change.resource == .host
+                            ? "Applying reloads Unbound, including other pending DNS edits."
+                            : change.resource == .blocklist
+                                ? "Applying downloads the lists and updates Unbound. This can take a minute or two."
+                                : "Applying reloads the filter and may activate other pending changes. Keep an alternative way to reach the firewall."
+                    ).smallText().fixedSize(horizontal: false, vertical: true)
+                    if !timed {
+                        Toggle("I understand this change applies immediately without timed rollback.", isOn: $confirmed)
+                            .font(.ui(13, .medium)).foregroundStyle(Color.amber)
+                    }
+                }
+                ForEach(change.warnings, id: \.self) { text in
+                    Notice(message: text, icon: "exclamationmark.triangle.fill", tint: .amber)
+                }
+                if change.intent != .remove {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("Field").frame(width: 154, alignment: .leading)
+                            if !change.intent.creating {
+                                Text("Current").frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            Text("Proposed").frame(maxWidth: .infinity, alignment: .leading)
+                        }.eyebrow()
+                        ForEach(change.displayKeys, id: \.self) { key in
+                            Divider()
+
+                            HStack(alignment: .top) {
+                                Text(FormSchema.title(key, in: change.resource)).foregroundStyle(Color.dim).frame(
+                                    width: 154, alignment: .leading)
+                                if !change.intent.creating {
+                                    Text(change.schema.label(key, change.original[key] ?? "")).frame(
+                                        maxWidth: .infinity, alignment: .leading)
+                                }
+                                Text(change.schema.label(key, change.fields[key] ?? "")).foregroundStyle(
+                                    Color.accent
+                                )
+                                .fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading)
+                            }.textSelection(.enabled)
+                        }
+                    }.panel(16)
+                }
+            }.padding(22)
+        }
+    }
+}
