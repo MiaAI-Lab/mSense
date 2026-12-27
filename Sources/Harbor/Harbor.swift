@@ -196,14 +196,13 @@ struct Dashboard: View {
             .environment(assistant)
             .onChange(of: style) { Look.shared.sync() }
             .onChange(of: accentHex) { Look.shared.sync() }
+            .modifier(Remembers(assistant: assistant, model: model))
             .onChange(of: model.profile.address) {
                 browser.reset()
-                assistant.reset()
                 ui.go(.overview)
             }
             .onChange(of: model.live) {
                 browser.reset()
-                assistant.reset()
                 if ready { ui.go(.overview) }
             }
             .task(id: model.notice) {
@@ -317,6 +316,17 @@ struct Appearance: ViewModifier {
     let style: String
     func body(content: Content) -> some View {
         content.preferredColorScheme(Theme.scheme(style))
+    }
+}
+
+/// Keeps the assistant's conversations with the firewall they are about.
+private struct Remembers: ViewModifier {
+    let assistant: Assistant
+    let model: Monitor
+    func body(content: Content) -> some View {
+        content.onChange(of: model.address, initial: true) { assistant.open(ChatStore(model.address)) }
+            .onChange(of: model.completed) { assistant.settle(model) }
+            .onChange(of: model.history.first?.date) { assistant.settle(model) }
     }
 }
 

@@ -124,6 +124,66 @@ import XCTest
         XCTAssertEqual(assistant.messages.last?.role, .assistant)
     }
 
+    func testConversationsAreKept() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "chats-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ChatStore("https://10.0.0.1", in: root)
+        defer { store.remember(nil) }
+        let model = Monitor()
+        let first = Assistant()
+        first.open(store)
+        let change = try reply([
+            [
+                "kind": "add", "target": "alias", "id": "", "reason": "Groups them.",
+                "fields": [
+                    ["name": "name", "value": "Phones"], ["name": "type", "value": "host"],
+                    ["name": "content", "value": "192.168.1.9"],
+                ],
+            ]
+        ])
+        first.answer = { _, _ in change }
+        first.send("Group my phones", provider: .custom, model: model, page: "Aliases")
+        try await finish(first)
+        let made = try request(first.messages.last?.proposals.first)
+        model.completed.insert(made.id)
+        first.settle(model)
+        first.reset()
+        first.send("And my printers", provider: .custom, model: model, page: "Aliases")
+        try await finish(first)
+        XCTAssertEqual(first.history.map(\.title), ["And my printers", "Group my phones"])
+
+        // The app starts again.
+        let second = Assistant()
+        second.open(ChatStore("https://10.0.0.1", in: root))
+        XCTAssertEqual(second.messages.first?.text, "And my printers", "Returns to the last conversation")
+        second.show(try XCTUnwrap(second.history.last?.id))
+        let old = try XCTUnwrap(second.messages.last?.proposals.first)
+        XCTAssertTrue(old.done(Monitor()), "A finished step still says so")
+        let again = try request(old)
+        XCTAssertEqual(again.seed["name"], "Phones")
+        XCTAssertNotNil(again.proposed)
+
+        // Closed in the middle of a question, in the older conversation.
+        second.answer = { _, _ in
+            try await Task.sleep(for: .seconds(60))
+            return ""
+        }
+        second.send("Still there?", provider: .custom, model: model, page: "Aliases")
+        let third = Assistant()
+        third.open(ChatStore("https://10.0.0.1", in: root))
+        XCTAssertEqual(third.messages.map(\.role), [.person, .assistant, .person, .problem])
+        second.stop()
+
+        third.open(ChatStore("https://10.0.0.2", in: root))
+        XCTAssertTrue(third.messages.isEmpty && third.history.isEmpty, "Another firewall has its own")
+        third.open(ChatStore("https://10.0.0.1", in: root))
+        third.delete(try XCTUnwrap(third.current))
+        XCTAssertTrue(third.messages.isEmpty)
+        XCTAssertEqual(ChatStore("https://10.0.0.1", in: root).load().count, 1)
+        third.deleteAll()
+        XCTAssertTrue(ChatStore("https://10.0.0.1", in: root).load().isEmpty)
+    }
+
     func testUnreadableSectionsSayWhy() throws {
         let model = Monitor()
         func blocklists() throws -> String {

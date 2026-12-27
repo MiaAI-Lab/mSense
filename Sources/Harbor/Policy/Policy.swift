@@ -54,7 +54,7 @@ struct Choice: Identifiable, Equatable, Sendable, Hashable {
     }
 }
 
-enum Resource: String, Sendable, CaseIterable {
+enum Resource: String, Sendable, CaseIterable, Codable {
     case rule = "rule"
     case alias = "alias"
     case host = "DNS override"
@@ -303,7 +303,7 @@ extension String {
     var numeric: Bool { !isEmpty && utf8.allSatisfy { (48...57).contains($0) } }
 }
 
-enum Intent: String, Sendable {
+enum Intent: String, Sendable, Codable {
     case add = "Add"
     case edit = "Edit"
     case enable = "Enable"
@@ -326,6 +326,10 @@ struct EditRequest: Identifiable {
     var exact = false
     /// Set when an AI filled in the values. Holds its reason, shown during the review.
     var proposed: String?
+}
+extension EditRequest: Codable {
+    /// Without the ID: a request that is read back later is a new one.
+    enum CodingKeys: CodingKey { case resource, intent, row, seed, legacySource, exact, proposed }
 }
 
 struct Change: Sendable {

@@ -17,6 +17,7 @@ mSense is an independent project. It is not affiliated with or endorsed by OPNse
 - [Privacy and security](#privacy-and-security)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
+- [Changelog](CHANGELOG.md)
 - [License](#license)
 
 ## What it does
@@ -215,6 +216,8 @@ Type a question or describe a change, then press **Return**. Some to start with:
 
 You can keep asking in the same conversation, for example "only the TV, not the speaker" or "explain the second step". The pencil button starts a new one.
 
+mSense remembers your conversations. Ask AI opens on the last one, also after you quit the app, and the clock button lists the earlier ones.
+
 **4. Review and apply**
 
 An answer can come with cards, one for each change. Press **Review** on a card to open the normal editor, already filled in. Correct anything you like, press **Review changes** to see exactly what will be sent, then apply it. Nothing changes on your firewall before that.
@@ -243,6 +246,11 @@ The card shows a check mark, and the change is on its page and in **Change Histo
 - **Never sent:** your OPNsense key and secret, passwords, VPN keys, or the public address of your interfaces. An address you typed into a rule or alias is part of that rule and is sent.
 - To keep everything in your own network, use your own model. A server outside it must use HTTPS.
 - The tools run without access to your files, commands or the web. mSense deletes the conversation that Antigravity would otherwise keep on your Mac.
+
+### What is kept
+
+- The newest 100 conversations for each firewall are saved on your Mac only. mSense doesn't encrypt them, and leaves them out of Time Machine backups.
+- Delete one or all of them from the clock button. **Forget firewall** deletes them too.
 
 AI makes mistakes. Read each suggestion before you apply it, above all one that allows traffic.
 
@@ -284,6 +292,7 @@ A card shows when new OPNsense software is available. Installing always asks fir
 - The address, key and secret are stored in your Mac's Keychain. They are not synced.
 - Away from home, connect through a VPN. Do not open the firewall's web interface to the internet.
 - mSense talks to your firewall, and to an AI only if you set one up and ask it something. It has no accounts, analytics or servers of its own.
+- Ask AI conversations are saved on your Mac only, until you delete them.
 - It requires HTTPS and refuses redirects.
 - The OPNsense console inside the app has its own sign-in. **End session** clears it from the app. Sign out in OPNsense to end it on the firewall too.
 - Exported configurations are not encrypted and contain secrets. Delete them when you no longer need them.

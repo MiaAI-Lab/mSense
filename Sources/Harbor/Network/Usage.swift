@@ -1,7 +1,7 @@
 import Foundation
 
 /// How much one interface received and sent on one day, from OPNsense's own traffic history.
-struct DayUsage: Identifiable, Equatable, Sendable {
+struct DayUsage: Identifiable, Equatable, Sendable, Codable {
     let day: Date
     let interface: String
     var received: Double

@@ -217,7 +217,9 @@ struct ConnectionSheet: View {
             }
             .alert("Forget this firewall?", isPresented: $confirm) {
                 Button("Forget firewall", role: .destructive) {
+                    let address = model.profile.address
                     model.disconnect()
+                    if !model.live { ChatStore(address).erase() }
                     if !model.live { dismiss() }
                 }
                 Button("Cancel", role: .cancel) {}

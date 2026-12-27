@@ -1,6 +1,6 @@
 import Foundation
 
-enum SectionID: String, CaseIterable, Identifiable, Sendable {
+enum SectionID: String, CaseIterable, Identifiable, Sendable, Codable {
     case overview = "Overview"
     case interfaces = "Interfaces"
     case gateways = "Gateways"

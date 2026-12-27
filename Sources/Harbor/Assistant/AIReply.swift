@@ -49,11 +49,12 @@ struct AIReply: Decodable, Sendable {
 }
 
 /// One step an AI suggests. It only opens the editor the user would open, filled in and ready for review.
-struct Proposal: Identifiable {
+struct Proposal: Identifiable, Codable {
+    enum CodingKeys: CodingKey { case step, reason, opened, names, finished }
     enum Kind: String, CaseIterable {
         case add, edit, enable, disable, delete, start, stop, restart, open
     }
-    enum Step {
+    enum Step: Codable {
         case change(EditRequest)
         case service(Row, ServiceAction)
         case page(SectionID)
@@ -70,6 +71,8 @@ struct Proposal: Identifiable {
     var opened: Date?
     /// The names of chosen options, where the value itself says little.
     var names: [String: String] = [:]
+    /// Applied and kept. Remembered here because the app forgets its own list of changes when it closes.
+    var finished = false
 
     /// Turns a suggestion into a step, or says why it can't be one.
     /// Records are looked up by the short names mSense gave out, so an invented one leads nowhere.

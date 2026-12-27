@@ -101,6 +101,8 @@ struct AssistantPanel: View {
     @FocusState private var typing: Bool
     /// Bumped when consent is given, which lives in the defaults.
     @State private var agreed = 0
+    /// The list of earlier conversations.
+    @State private var browsing = false
     var provider: AIProvider? { AIProvider(rawValue: chosen) }
     var body: some View {
         VStack(spacing: 0) {
@@ -112,10 +114,12 @@ struct AssistantPanel: View {
                     ui.choosingAI = false
                     typing = true
                 }
+            } else if browsing {
+                ChatHistory { browsing = false }
             } else if let provider, !allowed(provider) {
                 consent(provider)
             } else if let provider {
-                if assistant.messages.isEmpty { welcome(provider) } else { conversation(provider) }
+                if assistant.messages.isEmpty { welcome(provider) } else { conversation(provider).id(assistant.current) }
                 composer(provider)
             }
         }.onAppear {
@@ -124,11 +128,13 @@ struct AssistantPanel: View {
             takeQuestion()
         }
         .onDisappear { assistant.visible = false }
+        .onChange(of: ui.choosingAI) { if ui.choosingAI { browsing = false } }
         .onChange(of: ui.question) { takeQuestion() }
     }
     private func takeQuestion() {
         guard let question = ui.question else { return }
         ui.question = nil
+        browsing = false
         assistant.draft = question
         if let provider, allowed(provider), !ui.choosingAI { ask(question, provider) }
     }
@@ -149,10 +155,20 @@ struct AssistantPanel: View {
             ShieldTiles(width: 20, thinking: assistant.busy)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Ask AI").titleFont(15)
-                if let provider, !ui.choosingAI { Text(provider.title).smallText().lineLimit(1) }
+                if browsing && !ui.choosingAI {
+                    Text("Earlier conversations").smallText().lineLimit(1)
+                } else if let provider, !ui.choosingAI {
+                    Text(provider.title).smallText().lineLimit(1)
+                }
             }
             Spacer(minLength: 4)
-            if !assistant.messages.isEmpty && !ui.choosingAI {
+            if !assistant.history.isEmpty && !ui.choosingAI && provider != nil {
+                Button(
+                    "Earlier conversations", systemImage: browsing ? "chevron.backward" : "clock.arrow.circlepath"
+                ) { browsing.toggle() }
+                    .labelStyle(.iconOnly).roundGlass().help(browsing ? "Back" : "Earlier conversations")
+            }
+            if !assistant.messages.isEmpty && !ui.choosingAI && !browsing {
                 Button("New conversation", systemImage: "square.and.pencil") {
                     assistant.reset()
                     typing = true
@@ -184,6 +200,7 @@ struct AssistantPanel: View {
                     "lock", "Never sent",
                     "Your OPNsense key and secret, passwords, VPN keys, and your public internet address as shown by the interfaces."
                 )
+                fact("clock", "Kept", "Your conversations, on this Mac only, until you delete them.")
                 fact("hand.raised", "You decide", "The AI can only suggest. Every change opens for your review first.")
                 Button {
                     UserDefaults.standard.set(true, forKey: provider.consentKey)
@@ -336,7 +353,7 @@ private struct AIMessageView: View {
                     Text(Self.styled(message.text)).lineSpacing(3).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if !message.usage.isEmpty { UsageCard(days: message.usage) }
+                if !message.usage.isEmpty { UsageCard(days: message.usage, asked: message.date) }
                 let steps = message.proposals.filter(\.changes).count
                 ForEach(Array(message.proposals.enumerated()), id: \.element.id) { index, item in
                     ProposalCard(proposal: item, number: steps > 1 && item.changes ? index + 1 : nil)
@@ -361,10 +378,13 @@ private struct AIMessageView: View {
 /// Downloads and uploads per day, for answers about traffic.
 private struct UsageCard: View {
     let days: [DayUsage]
+    let asked: Date
     @State private var picked: Date?
     var body: some View {
         let calendar = Calendar.current
-        let yesterday = days.last { calendar.isDateInYesterday($0.day) }
+        // The day before the question, which may be from an earlier week.
+        let before = calendar.date(byAdding: .day, value: -1, to: asked) ?? asked
+        let yesterday = days.last { calendar.isDate($0.day, inSameDayAs: before) }
         let chosen = picked.flatMap { date in days.first { calendar.isDate($0.day, inSameDayAs: date) } }
         let shown = chosen ?? yesterday ?? days[days.count - 1]
         VStack(alignment: .leading, spacing: 12) {
@@ -464,6 +484,50 @@ private struct ProposalCard: View {
         }.panel(14, radius: 18)
     }
     private var blocked: Bool { model.writing || ui.sheet != nil }
+}
+
+/// Earlier conversations about this firewall.
+private struct ChatHistory: View {
+    @Environment(Assistant.self) private var assistant
+    let close: () -> Void
+    @State private var confirm = false
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(assistant.history) { item in row(item) }
+                Button("Delete all", role: .destructive) { confirm = true }.buttonStyle(Quiet(small: true))
+                    .frame(maxWidth: .infinity).padding(.top, 10)
+            }.padding(18)
+        }.alert("Delete all conversations?", isPresented: $confirm) {
+            Button("Delete all", role: .destructive) {
+                assistant.deleteAll()
+                close()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This can’t be undone. Changes you already applied stay on the firewall.")
+        }
+    }
+    private func row(_ item: Conversation) -> some View {
+        let open = item.id == assistant.current
+        return HStack(spacing: 0) {
+            Button {
+                assistant.show(item.id)
+                close()
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.title).fontWeight(open ? .semibold : .regular).lineLimit(2).multilineTextAlignment(.leading)
+                    Text(item.date.formatted(.relative(presentation: .named))).smallText()
+                }.padding(.leading, 14).padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityAddTraits(open ? .isSelected : [])
+            Button("Delete conversation", systemImage: "trash") {
+                withAnimation(.snappy) { assistant.delete(item.id) }
+                if assistant.history.isEmpty { close() }
+            }.labelStyle(.iconOnly).buttonStyle(.plain).font(.ui(13)).foregroundStyle(Color.dim)
+                .frame(width: 46, height: 44).contentShape(Rectangle()).help("Delete")
+        }.fieldSurface(open ? Color.pick(0.2) : Color.soft.opacity(0.6))
+    }
 }
 
 /// Which AI to use, and what each one needs.

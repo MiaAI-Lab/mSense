@@ -1,8 +1,9 @@
 import SwiftUI
 
-struct AIMessage: Identifiable {
-    enum Role { case person, assistant, problem }
-    let id = UUID()
+struct AIMessage: Identifiable, Codable {
+    enum Role: String, Codable { case person, assistant, problem }
+    var id = UUID()
+    var date = Date()
     let role: Role
     let text: String
     var proposals: [Proposal] = []
@@ -27,12 +28,75 @@ struct AIMessage: Identifiable {
     /// For tests, which answer without an AI.
     @ObservationIgnored var answer: (AIProvider, AIPrompt) async throws -> String = AIRunner.ask
 
+    /// Every conversation about this firewall, newest first.
+    private(set) var history: [Conversation] = []
+    /// The one on screen. Empty until the first question of a new one.
+    private(set) var current: UUID?
+    @ObservationIgnored private var store: ChatStore?
+
+    /// Switches to the conversations about one firewall and returns to the one that was open last.
+    func open(_ store: ChatStore) {
+        guard store.folder != self.store?.folder else { return }
+        reset()
+        self.store = store
+        history = store.load()
+        for old in history.dropFirst(ChatStore.limit) { store.delete(old.id) }
+        history = Array(history.prefix(ChatStore.limit))
+        if let last = history.first(where: { $0.id == store.last }) ?? history.first { show(last.id) }
+    }
+    func show(_ id: UUID) {
+        guard id != current, let item = history.first(where: { $0.id == id }) else { return }
+        reset()
+        current = id
+        messages = item.messages
+        // The app was closed, or another conversation opened, before the answer came.
+        if messages.last?.role == .person {
+            messages.append(AIMessage(role: .problem, text: "This question wasn’t answered yet."))
+        }
+        store?.remember(id)
+    }
+    func delete(_ id: UUID) {
+        history.removeAll { $0.id == id }
+        store?.delete(id)
+        if id == current { reset() }
+    }
+    func deleteAll() {
+        reset()
+        history = []
+        store?.erase()
+    }
+    /// Starts a new conversation. The one before stays in the history.
     func reset() {
         stop()
         messages = []
+        current = nil
         refs = AIRefs()
-        forms = nil
         unread = false
+    }
+    private func save(new date: Date? = nil) {
+        guard !messages.isEmpty else { return }
+        let id = current ?? UUID()
+        var item = history.first { $0.id == id } ?? Conversation(id: id)
+        item.messages = messages
+        if let date { item.date = date }
+        current = id
+        history.removeAll { $0.id == id }
+        history.append(item)
+        history.sort { $0.date > $1.date }
+        store?.save(item)
+        store?.remember(id)
+    }
+    /// Notes which suggestions have been carried out, so their cards still say so after a restart.
+    func settle(_ model: Monitor) {
+        var changed = false
+        for i in messages.indices {
+            for j in messages[i].proposals.indices
+            where !messages[i].proposals[j].finished && messages[i].proposals[j].done(model) {
+                messages[i].proposals[j].finished = true
+                changed = true
+            }
+        }
+        if changed { save() }
     }
     func stop() {
         task?.cancel()
@@ -45,13 +109,19 @@ struct AIMessage: Identifiable {
                 messages[i].proposals[j].opened = Date()
             }
         }
+        save()
     }
 
     func send(_ text: String, provider: AIProvider, model: Monitor, page: String) {
         let question = text.clean
         guard !question.isEmpty, task == nil else { return }
+        // A second try takes the place of the first.
+        if messages.last?.role == .problem, let i = messages.indices.dropLast().last,
+            messages[i].role == .person, messages[i].text == question
+        { messages.removeLast(2) }
         messages.append(AIMessage(role: .person, text: question))
         draft = ""
+        save(new: Date())
         task = Task {
             do {
                 let reply = try await think(provider, model: model, page: page)
@@ -64,6 +134,7 @@ struct AIMessage: Identifiable {
             }
             task = nil
             stage = ""
+            save(new: Date())
             if !visible { unread = true }
         }
     }
@@ -229,6 +300,7 @@ extension Proposal {
         }
     }
     @MainActor func done(_ model: Monitor) -> Bool {
+        if finished { return true }
         switch step {
         case .change(let request): return model.completed.contains(request.id)
         case .service(let row, let action):
@@ -243,7 +315,7 @@ extension Proposal {
     /// A rule that was saved switched off, which is the usual next step.
     @MainActor func waiting(_ model: Monitor) -> Row? {
         guard case .change(let request) = step, request.intent == .add,
-            [.rule, .forward].contains(request.resource), model.completed.contains(request.id)
+            [.rule, .forward].contains(request.resource), done(model)
         else { return nil }
         let found = (model.rows[request.resource.section] ?? []).filter {
             request.resource.title($0) == title && request.resource.editable($0)

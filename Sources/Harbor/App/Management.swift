@@ -156,7 +156,7 @@ struct ActivityView: View {
     }
 }
 
-enum ServiceAction: String, Identifiable {
+enum ServiceAction: String, Identifiable, Codable {
     case start, stop, restart
     var id: Self { self }
     static func available(for row: Row) -> [Self] {
