@@ -144,6 +144,9 @@ struct ResourcesList: View {
                     }
                     RowHover(selected: isSelected(row)) {
                         HStack(spacing: 9) {
+                            if section == .nat && Resource.forward.editable(row) {
+                                ForwardToggle(row: row)
+                            }
                             Button {
                                 ui.inspect(section, row)
                             } label: {
@@ -204,7 +207,12 @@ struct ResourcesList: View {
         return HStack(spacing: 14) {
             IconBox(name: Self.icon(section, row).0, tint: Self.icon(section, row).1)
             VStack(alignment: .leading, spacing: 4) {
-                Text(section.title(row)).fontWeight(.semibold).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(section.title(row)).fontWeight(.semibold).lineLimit(1)
+                    if section == .nat && row["pass"] == "rule" {
+                        Image(systemName: "link").foregroundStyle(Color.ice).help("Linked firewall rule")
+                    }
+                }
                 if !["", "—"].contains(secondary(row)) { Text(secondary(row)).smallText().lineLimit(1) }
             }.frame(maxWidth: .infinity, alignment: .leading)
             if section != .services {

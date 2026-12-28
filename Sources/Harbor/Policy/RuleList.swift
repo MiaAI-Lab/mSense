@@ -103,7 +103,7 @@ struct RuleTools: View {
     }
     static func matches(_ row: Row, group: String) -> Bool {
         if group == "All" { return true }
-        if group == "Custom" { return row.origin != .automatic }
+        if group == "Custom" { return row.origin != .automatic || row.firstValue("uuid").hasPrefix("forward-") }
         if group == "Disabled" { return !row.isEnabled }
         if group == "Legacy" { return [.legacy, .linked].contains(row.origin) }
         return row.origin.rawValue == group
@@ -271,7 +271,7 @@ struct PolicyRow: View {
                 HStack(spacing: 7) {
                     Text(row.ruleTitle).font(.ui(13.5, .semibold)).lineLimit(1)
                     if !row.isEnabled { Badge(title: "Off", tone: .dim) }
-                    if !managed { Badge(title: row.origin.rawValue, tone: .ice) }
+                    if !managed { Badge(title: model.linkedForward(row) == nil ? row.origin.rawValue : "Linked", tone: .ice) }
                 }.frame(minHeight: 20)
                 facts
                 if compact { flow }
@@ -308,7 +308,9 @@ struct PolicyRow: View {
         }.font(.ui(12)).foregroundStyle(Color.dim).lineLimit(1)
     }
     @ViewBuilder var control: some View {
-        if managed && model.migrationPending {
+        if let owner = model.linkedForward(row) {
+            ForwardToggle(row: owner)
+        } else if managed && model.migrationPending {
             Button("Resume") { ui.sheet = .migration }.buttonStyle(.plain).foregroundStyle(Color.amber)
         } else if managed {
             Toggle("Enabled", isOn: Binding(get: { row.isEnabled }, set: { edit($0 ? .enable : .disable) }))
@@ -336,7 +338,12 @@ struct RuleMenu: View {
     var managed: Bool { row.origin == .managed }
     func edit(_ intent: Intent) { ui.edit(intent, row, pending: model.migrationPending) }
     @ViewBuilder var body: some View {
-        if managed {
+        if let owner = model.linkedForward(row) {
+            Button(owner.isEnabled ? "Disable both" : "Enable both", systemImage: "link") {
+                ui.edit(EditRequest(resource: .forward, intent: owner.isEnabled ? .disable : .enable, row: owner))
+            }.disabled(model.editRestriction(.forward) != nil || model.migrationPending)
+            Button("Inspect port forward", systemImage: "info.circle") { ui.inspect(.nat, owner) }
+        } else if managed {
             Group {
             Button("Edit rule", systemImage: "pencil") { edit(.edit) }
             Button(row.isEnabled ? "Disable" : "Enable", systemImage: "power") {
