@@ -79,6 +79,7 @@ struct SystemView: View {
         VStack(alignment: .leading, spacing: 16) {
             Appliance(full: true).panel()
             UpdateBanner()
+            if model.live { APICheckPanel() }
 
             VStack(alignment: .leading, spacing: 14) {
                 Text("System information").titleFont()
@@ -248,13 +249,13 @@ struct ServiceSheet: View {
                 Button("Cancel") { ui.sheet = nil }.keyboardShortcut(.cancelAction).buttonStyle(Quiet())
                 Button(action.rawValue.capitalized) { Task { await run() } }.buttonStyle(
                     Primary(danger: action != .start)
-                ).disabled(!message.isEmpty)
+                ).disabled(!message.isEmpty || model.readOnly || model.pageBlocked(.services))
             }
         }.sheetFit(450, padding: 24, short: true)
             .disabled(busy).interactiveDismissDisabled(busy)
     }
     func run() async {
-        guard !model.writing && !busy else { return }
+        guard !model.writing && !busy && !model.readOnly && !model.pageBlocked(.services) else { return }
         model.syncMigrationStatus()
         guard !model.migrationPending else {
             ui.sheet = .migration

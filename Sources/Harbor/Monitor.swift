@@ -37,7 +37,20 @@ struct Sample: Identifiable {
 
 @MainActor @Observable final class Monitor {
     var profile = Profile()
+    private var savedConnection = false
+
+    func enforceReadOnly() {
+        guard live, !profile.readOnly else { return }
+        profile.readOnly = true
+        notice = "OPNsense denied configuration writes. Read-only mode is on for this connection."
+        guard savedConnection else { return }
+        do { try profile.save() } catch {
+            notice += " Couldn’t save this setting to the Keychain. Enable it again when reconnecting."
+        }
+    }
     var live = false
+    var permissions = Permissions()
+    @ObservationIgnored private var permissionTask: Task<Void, Never>?
     var previewMode = false
     @ObservationIgnored private let historyRoot: URL?
     @ObservationIgnored private var historyStore: ChangeHistoryStore?
@@ -81,6 +94,7 @@ struct Sample: Identifiable {
         openHistory()
         notice = ""
         await refresh()
+        startPermissions()
     }
     /// A full reading is under way.
     var busy = false
@@ -241,11 +255,13 @@ struct Sample: Identifiable {
     func restore() async {
         do {
             if let p = try Profile.read() {
+                savedConnection = true
                 profile = p
                 clearReadings()
                 live = true
                 openHistory()
                 await refresh()
+                startPermissions()
             }
         } catch { self.error = error.localizedDescription }
     }
@@ -263,6 +279,7 @@ struct Sample: Identifiable {
         }
     }
     private func loadDemo() {
+        resetPermissions()
         generation = UUID()
         live = false
         syncMigrationStatus()
@@ -289,6 +306,7 @@ struct Sample: Identifiable {
     }
     /// Forgets everything read from the previous firewall.
     private func clearReadings() {
+        resetPermissions()
         generation = UUID()
         dropLink()
         rows.replace([:])
@@ -371,6 +389,7 @@ struct Sample: Identifiable {
                 switch result.value {
                 case .success(let records):
                     if let last = lastRead[id], last > started { continue }
+                    permissions.record(id, error: nil)
                     if result.inventory && legacyInventory != result.legacy { legacyInventory = result.legacy }
                     rows[id] = records
                     lastRead[id] = started
@@ -383,6 +402,12 @@ struct Sample: Identifiable {
                         APICompatibilityCache.shared.setVersion(parsed, for: profile.address)
                     }
                 case .failure(let problem):
+                    permissions.record(id, error: problem)
+                    if permissions.pages[id]?.blocked == true {
+                        rows[id] = nil
+                        lastRead[id] = nil
+                        if id == .rules { legacyInventory = nil }
+                    }
                     failures[id] = problem.localizedDescription
                     if !(problem is CancellationError) { unread[id] = failures[id] }
                     // Some releases lack individual blocklists. Only their own page has to say so.
@@ -504,6 +529,7 @@ struct Sample: Identifiable {
         }
         clearReadings()
         let switching = !live || profile.address.lowercased() != draft.address.lowercased()
+        savedConnection = true
         profile = draft
         notice = ""
         rows.replace(data)
@@ -517,8 +543,49 @@ struct Sample: Identifiable {
         updated = Date()
         record(started)
         syncMigrationStatus()
+        for (id, result) in results {
+            if case .failure(let problem) = result { permissions.record(id, error: problem) }
+            else { permissions.record(id, error: nil) }
+        }
         Task { await readUpdate() }
+        startPermissions()
     }
+
+    private func resetPermissions() {
+        permissionTask?.cancel()
+        permissionTask = nil
+        permissions = Permissions()
+    }
+
+    func startPermissions(manual: Bool = false) {
+        guard live, !previewMode, observed.isEmpty, !writing, !permissions.running else { return }
+        let token = generation
+        let account = profile
+        permissions.running = true
+        permissionTask = Task { [weak self] in
+            guard let self, self.generation == token, !Task.isCancelled else { return }
+            defer { if self.generation == token { self.permissions.running = false } }
+            let client = PolicyClient(api: self.reader())
+            for resource in Resource.allCases {
+                guard let check = try? await APICheck.read(resource, from: client),
+                      self.generation == token, self.profile == account, !Task.isCancelled else { return }
+                self.permissions.record(check)
+            }
+            // Reuse regular list reads and provider fallbacks. Limit concurrency on small appliances.
+            let sections = SectionID.network.filter { manual || self.permissions.pages[$0] == nil }
+            for index in stride(from: 0, to: sections.count, by: 2) {
+                guard self.generation == token, self.profile == account, !Task.isCancelled, !self.writing else { return }
+                guard await self.pull(Array(sections.dropFirst(index).prefix(2))) != nil else { return }
+            }
+            guard self.generation == token, self.profile == account, !self.writing, !Task.isCancelled else { return }
+            await self.readVPN()
+            guard self.generation == token, !Task.isCancelled else { return }
+            if manual { await self.readUpdate() }
+            guard self.generation == token, !Task.isCancelled else { return }
+            self.permissions.checked = Date()
+        }
+    }
+
     /// A refresh the user asked for.
     func reload() async {
         guard !fetching else { return }
@@ -610,6 +677,7 @@ struct Sample: Identifiable {
         return change
     }
     private func blank(_ request: EditRequest) async throws -> Change {
+        if let reason = editRestriction(request.resource) { throw Problem(reason) }
         if !live {
             let schema = Demo.schema(request.resource, rows: rows.all)
             try PolicyClient.checkSeed(request, schema)

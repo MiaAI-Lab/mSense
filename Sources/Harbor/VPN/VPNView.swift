@@ -15,14 +15,15 @@ struct VPNView: View {
             } else {
                 if !state.enabled { switchedOff }
                 ForEach(state.tunnels) { VPNCard(tunnel: $0) }
-                more
+                more.disabled(model.vpnBlocked)
             }
             sessions
         } else if !model.vpnIssue.isEmpty {
             VStack(spacing: 0) {
                 EmptyCard(
                     image: "lock.shield", title: "Couldn’t read the VPN settings",
-                    hint: model.vpnIssue + " The API user needs access to VPN: WireGuard.")
+                    hint: model.vpnIssue.contains("WireGuard")
+                        ? model.vpnIssue : model.vpnIssue + " The API user needs access to VPN: WireGuard.")
                 Button("Try again") { Task { await model.readVPN() } }.buttonStyle(Quiet()).padding(.bottom, 24)
             }.panel()
         } else {
@@ -35,12 +36,12 @@ struct VPNView: View {
                 "house.and.flag", .accent, "Reach home from anywhere",
                 "Connect your phone or laptop to your own network over a private WireGuard VPN. mSense sets it up and gives each device a QR code to scan.",
                 "Set up VPN", primary: true
-            ) { ui.sheet = .vpn(.create) }
+            ) { ui.sheet = .vpn(.create) }.disabled(model.vpnBlocked)
             option(
                 "globe", .iris, "Connect to a VPN service or another site",
                 "Use the WireGuard file from your VPN provider, office or another firewall.", "Import file",
                 primary: false
-            ) { ui.sheet = .vpn(.bringIn) }
+            ) { ui.sheet = .vpn(.bringIn) }.disabled(model.vpnBlocked)
             option(
                 "macwindow", .dim, "OpenVPN or IPsec",
                 "These need certificates and more settings. Set them up in the OPNsense console.",
@@ -82,7 +83,7 @@ struct VPNView: View {
                         }
                     } catch { model.vpnIssue = error.localizedDescription }
                 }
-            }.buttonStyle(Quiet()).disabled(model.writing)
+            }.buttonStyle(Quiet()).disabled(model.writing || model.vpnBlocked)
         }
     }
     private var more: some View {
@@ -161,7 +162,7 @@ private struct VPNCard: View {
                 Spacer()
                 if !tunnel.outgoing {
                     Button("Add device", systemImage: "plus") { ui.sheet = .vpn(.device(tunnel)) }.buttonStyle(Quiet())
-                        .disabled(model.writing)
+                        .disabled(model.writing || model.vpnBlocked)
                 }
             }
             if tunnel.peers.isEmpty {
@@ -171,7 +172,7 @@ private struct VPNCard: View {
                 if peer.id != tunnel.peers.first?.id { Divider().padding(.leading, 50) }
                 line(peer)
             }
-        }.panel().disabled(model.writing)
+        }.panel().disabled(model.writing || model.vpnBlocked)
             .alert(
                 removing?.peer.map { "Remove “\($0.name)”?" } ?? "Delete “\(tunnel.name)”?",
                 isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing

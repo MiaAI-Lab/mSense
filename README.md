@@ -128,6 +128,8 @@ Give the user only the privileges you need:
 | Configuration history | `Diagnostics: Configuration History` |
 | Legacy rules and the guided move | `All pages` |
 
+**If mSense should be able to save changes**, check that the API user does not have `System: Deny config write`. With this privilege, mSense can still read rules, but saving a change such as renaming a rule or disabling a port forward can return HTTP 500.
+
 Most of these allow changes as well as reading. To make mSense read-only, also add `System: Deny config write`. This stops configuration changes, but not actions such as restarting a service or installing an update, so leave out `Status: Services` and `System: Firmware` too.
 
 `All pages` gives full control of the firewall. Use it only if you need it, and remove it afterwards.
@@ -310,6 +312,7 @@ A card shows when new OPNsense software is available. Installing always asks fir
 | --- | --- |
 | "Check your API key and secret" | Import the key file again, or create a new key. |
 | "Access denied" | Add the missing privilege from the table above. |
+| HTTP 500 during Save | Check the API user for `System: Deny config write` even if the error doesn’t mention permissions. This privilege can cause HTTP 500 on saves while reads still work. Keep it enabled for intentional read-only access. Compare **Change History → Details** with the firewall logs and check for saved or pending changes before retrying. |
 | Cannot connect | Open the same address in a browser. Check that it starts with `https://` and has the right port. If macOS blocked it, allow mSense under **System Settings → Privacy & Security → Local Network**. |
 | macOS keeps asking for the Keychain | Choose **Always Allow**. The question returns after a rebuild unless the app is signed with an Apple Development certificate. You can create one in Xcode under **Settings → Accounts → Manage Certificates**. |
 | "Not installed" next to an AI | Install its command-line tool and open Ask AI again. mSense looks in the usual places, such as `~/.local/bin` and `/opt/homebrew/bin`. |

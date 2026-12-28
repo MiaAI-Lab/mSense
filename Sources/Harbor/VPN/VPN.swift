@@ -406,12 +406,17 @@ extension Monitor {
         do {
             let state = try await VPNClient(api: PolicyClient(api: reader())).read()
             guard live, owner == profile, !stale(started) else { return }
+            permissions.vpn = AccessResult(nil, path: "wireguard/general/get")
             if vpn != state { vpn = state }
             if !vpnIssue.isEmpty { vpnIssue = "" }
         } catch {
             guard live, owner == profile, !(error is CancellationError), (error as? URLError)?.code != .cancelled else {
                 return
             }
+            if error is AccessDenied || permissions.vpn?.blocked != true {
+                permissions.vpn = AccessResult(error, path: "wireguard/general/get")
+            }
+            if error is AccessDenied { vpn = nil }
             vpnIssue = error.localizedDescription
         }
     }
@@ -419,6 +424,7 @@ extension Monitor {
     func changeVPN(
         _ title: String, _ details: String, demo: (inout VPNState) -> Void, _ work: (VPNClient) async throws -> Void
     ) async throws {
+        guard !vpnBlocked else { throw Problem("WireGuard changes are unavailable. Check Settings → API access.") }
         guard !writing, !updating else { throw Problem("Another change is in progress. Try again in a moment.") }
         syncMigrationStatus()
         guard !migrationPending else { throw Problem("Finish or recover the rule migration first.") }
@@ -436,6 +442,7 @@ extension Monitor {
             writing = false
         } catch {
             writing = false
+            if (error as? Problem)?.readOnly == true { enforceReadOnly() }
             await readVPN()
             throw error
         }

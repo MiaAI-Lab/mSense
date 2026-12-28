@@ -298,6 +298,8 @@ struct CommitFailure: LocalizedError {
     let revision: String?
     let started: Date?
     var savedID: String? = nil
+    var stage = "Save"
+    var permissionFailure: Error? = nil
     var errorDescription: String? { message }
 }
 

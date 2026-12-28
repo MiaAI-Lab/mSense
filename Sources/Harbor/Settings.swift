@@ -35,6 +35,7 @@ struct ConnectionSheet: View {
     @State var draft: Profile
     @State private var confirm = false
     @State private var importing = false
+    @State private var showAccess = false
     @Environment(Workspace.self) private var ui: Workspace?
     @AppStorage("aiProvider") private var ai = ""
     @State private var info = ""
@@ -47,6 +48,7 @@ struct ConnectionSheet: View {
     var changed: Bool {
         !model.live || model.profile.key != draft.key || model.profile.secret != draft.secret
             || model.profile.address != draft.address || model.profile.pin != draft.pin
+            || model.profile.apiVersion != draft.apiVersion || model.profile.readOnly != draft.readOnly
     }
     var importButton: some View {
         Button("Import key", systemImage: "key") { importing = true }.buttonStyle(Quiet())
@@ -60,148 +62,172 @@ struct ConnectionSheet: View {
                     Text(model.live ? "OPNsense " + model.firmware : "Connect your first firewall").smallText()
                 }
                 Spacer()
+                if model.live {
+                    Button("API access", systemImage: "key") { showAccess = true }.buttonStyle(Quiet())
+                        .disabled(changed).help("Check the connected account. Save connection changes first.")
+                }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(Quiet())
             }
-            if model.previewMode {
-                Adaptive {
-                    Text("You’re practicing with sample data.").fontWeight(.medium)
-                    RowSpacer()
-                    Button("Return to firewall") {
-                        dismiss()
-                        Task { await model.returnFromDemo() }
-                    }.buttonStyle(Primary()).environment(\.tall, true)
-                }.panel()
-            } else {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        Text("Firewall connection").titleFont(15)
-                        Spacer()
-
-                        Button("Import key file", systemImage: "doc.badge.plus") { importing = true }
-                            .buttonStyle(Quiet()).fixedSize()
-                    }
-                    Grid(alignment: .leading, verticalSpacing: 11) {
-                        GridRow {
-                            Text("Address").fontWeight(.medium)
-                            TextField("https://firewall.local", text: $draft.address).inputStyle()
-                                .onChange(of: draft.address) {
-                                    draft.pin = ""
-                                    draft.key = ""
-                                    draft.secret = ""
-                                    model.observed = ""
-                                    issue = ""
-                                    info = ""
-                                    model.error = ""
-                                }
-                        }
-                        GridRow {
-                            Text("API key").fontWeight(.medium)
-                            SecureField("Key", text: $draft.key).inputStyle()
-                        }
-                        GridRow {
-                            Text("API secret").fontWeight(.medium)
-                            SecureField("Secret", text: $draft.secret).inputStyle()
-                        }
-                    }
-                    if !info.isEmpty { Text(info).smallText() }
-                    if !issue.isEmpty || !model.error.isEmpty {
-                        Text(issue.isEmpty ? model.error : issue).foregroundStyle(Color.coral).textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if !model.observed.isEmpty {
-                        Text(model.observed).font(.ui(11, design: .monospaced)).textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Toggle(
-                            "I verified this fingerprint against the firewall certificate",
-                            isOn: Binding(
-                                get: { draft.pin == model.observed }, set: { draft.pin = $0 ? model.observed : "" }))
-                    } else if !draft.pin.isEmpty {
-                        DisclosureGroup("Pinned certificate · SHA-256") {
-                            Text(draft.pin).font(.caption.monospaced()).textSelection(.enabled)
-                        }.smallText()
-                    }
-                    Text(
-                        "Create a key from the user’s row in System → Access → Users. Credentials are stored in "
-                            + ("your login") + " Keychain after a successful API read."
-                    ).smallText().fixedSize(horizontal: false, vertical: true)
-                    ActionBar {
-                        if model.live {
-                            Button("Forget firewall", role: .destructive) { confirm = true }.modifier(ForgetStyle())
-
-                            Button("Try demo") {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if model.previewMode {
+                        Adaptive {
+                            Text("You’re practicing with sample data.").fontWeight(.medium)
+                            RowSpacer()
+                            Button("Return to firewall") {
                                 dismiss()
-                                model.tryDemo()
-                            }.buttonStyle(Quiet())
-                        }
-                        RowSpacer()
-                        if model.busy { ProgressView().controlSize(.small) }
-                        Button(model.live && !changed ? "Test connection" : "Connect") {
-                            Task {
-                                issue = ""
-                                let test = !changed
-                                draft.key = draft.key.clean
-                                draft.secret = draft.secret.clean
-                                if test { await model.refresh() } else { await model.refresh(connecting: draft) }
-                                if model.error.isEmpty {
-                                    if test {
-                                        info =
-                                            "Connected. \(model.rows.count) sections loaded, \(model.issues.count) unavailable."
-                                    } else {
-                                        dismiss()
-                                    }
+                                Task { await model.returnFromDemo() }
+                            }.buttonStyle(Primary()).environment(\.tall, true)
+                        }.panel()
+                    } else {
+                        VStack(alignment: .leading, spacing: 14) {
+                            HStack {
+                                Text("Firewall connection").titleFont(15)
+                                Spacer()
+
+                                Button("Import key file", systemImage: "doc.badge.plus") { importing = true }
+                                    .buttonStyle(Quiet()).fixedSize()
+                            }
+                            Grid(alignment: .leading, verticalSpacing: 11) {
+                                GridRow {
+                                    Text("Address").fontWeight(.medium)
+                                    TextField("https://firewall.local", text: $draft.address).inputStyle()
+                                        .onChange(of: draft.address) {
+                                            draft.pin = ""
+                                            draft.key = ""
+                                            draft.secret = ""
+                                            model.observed = ""
+                                            issue = ""
+                                            info = ""
+                                            model.error = ""
+                                        }
+                                }
+                                GridRow {
+                                    Text("API key").fontWeight(.medium)
+                                    SecureField("Key", text: $draft.key).inputStyle()
+                                }
+                                GridRow {
+                                    Text("API secret").fontWeight(.medium)
+                                    SecureField("Secret", text: $draft.secret).inputStyle()
+                                }
+                                GridRow {
+                                    Text("API version").fontWeight(.medium)
+                                    Picker("API version", selection: $draft.apiVersion) {
+                                        ForEach(APIVersion.allCases) { version in
+                                            Text(version.rawValue).tag(version)
+                                        }
+                                    }.labelsHidden()
                                 }
                             }
-                        }.buttonStyle(Primary())
-                            .disabled(
-                                draft.key.isEmpty || draft.secret.isEmpty
-                                    || (!model.observed.isEmpty && draft.pin != model.observed))
+                            Toggle("Read-only mode · Show AI suggestions without applying changes", isOn: $draft.readOnly)
+                                .help("Enable for accounts with System: Deny config write. Also blocks service actions and updates in mSense.")
+                            if !info.isEmpty { Text(info).smallText() }
+                            if !issue.isEmpty || !model.error.isEmpty {
+                                Text(issue.isEmpty ? model.error : issue).foregroundStyle(Color.coral).textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            if !model.observed.isEmpty {
+                                Text(model.observed).font(.ui(11, design: .monospaced)).textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Toggle(
+                                    "I verified this fingerprint against the firewall certificate",
+                                    isOn: Binding(
+                                        get: { draft.pin == model.observed }, set: { draft.pin = $0 ? model.observed : "" }))
+                            } else if !draft.pin.isEmpty {
+                                DisclosureGroup("Pinned certificate · SHA-256") {
+                                    Text(draft.pin).font(.caption.monospaced()).textSelection(.enabled)
+                                }.smallText()
+                            }
+                            Text(
+                                "Create a key from the user’s row in System → Access → Users. Credentials are stored in "
+                                    + ("your login") + " Keychain after a successful API read."
+                            ).smallText().fixedSize(horizontal: false, vertical: true)
+                            ActionBar {
+                                if model.live {
+                                    Button("Forget firewall", role: .destructive) { confirm = true }.modifier(ForgetStyle())
+
+                                    Button("Try demo") {
+                                        dismiss()
+                                        model.tryDemo()
+                                    }.buttonStyle(Quiet())
+                                }
+                                RowSpacer()
+                                if model.busy { ProgressView().controlSize(.small) }
+                                Button(model.live && !changed ? "Test connection" : "Connect") {
+                                    Task {
+                                        issue = ""
+                                        let test = !changed
+                                        draft.key = draft.key.clean
+                                        draft.secret = draft.secret.clean
+                                        if test { await model.refresh() } else { await model.refresh(connecting: draft) }
+                                        if model.error.isEmpty {
+                                            if test {
+                                                info =
+                                                    "Connected. \(model.rows.count) sections loaded, \(model.issues.count) unavailable."
+                                            } else {
+                                                dismiss()
+                                            }
+                                        }
+                                    }
+                                }.buttonStyle(Primary())
+                                    .disabled(
+                                        draft.key.isEmpty || draft.secret.isEmpty
+                                            || (!model.observed.isEmpty && draft.pin != model.observed))
+                            }
+                        }.panel()
                     }
-                }.panel()
+                    VStack(alignment: .leading, spacing: 13) {
+                        Adaptive {
+                            Text("Appearance").fontWeight(.medium)
+                            RowSpacer()
+                            GlassTabs(
+                                items: Theme.allCases.map { .init(id: $0.rawValue, title: $0.rawValue) }, selection: $style,
+                                fill: true
+                            ).modifier(RowWidth(width: 320))
+                        }
+                        Divider()
+                        Adaptive {
+                            Text("Accent color").fontWeight(.medium).fixedSize()
+                            RowSpacer()
+                            AccentPicker()
+                        }
+                        Divider()
+
+                        HStack {
+                            Text("Auto-refresh").fontWeight(.medium)
+                            Spacer()
+                            Text("Traffic every 4 seconds").smallText()
+                            Toggle("Auto-refresh", isOn: $auto).toggleStyle(.switch).labelsHidden()
+                        }
+
+                        Divider()
+                        HStack {
+                            Text("Show mSense in the menu bar").fontWeight(.medium)
+                            Spacer()
+                            Toggle("Show mSense in the menu bar", isOn: $menu).toggleStyle(.switch).labelsHidden()
+                        }
+                        Divider()
+                        HStack {
+                            Text("AI assistant").fontWeight(.medium)
+                            Spacer()
+                            Text(AIProvider(rawValue: ai)?.title ?? "Not set up").smallText()
+                            Button(ai.isEmpty ? "Set up" : "Change") {
+                                dismiss()
+                                ui?.ask()
+                                ui?.choosingAI = true
+                            }.buttonStyle(Quiet(small: true))
+                        }
+                    }.panel()
+                }
             }
-            VStack(alignment: .leading, spacing: 13) {
-                Adaptive {
-                    Text("Appearance").fontWeight(.medium)
-                    RowSpacer()
-                    GlassTabs(
-                        items: Theme.allCases.map { .init(id: $0.rawValue, title: $0.rawValue) }, selection: $style,
-                        fill: true
-                    ).modifier(RowWidth(width: 320))
-                }
-                Divider()
-                Adaptive {
-                    Text("Accent color").fontWeight(.medium).fixedSize()
-                    RowSpacer()
-                    AccentPicker()
-                }
-                Divider()
-
-                HStack {
-                    Text("Auto-refresh").fontWeight(.medium)
-                    Spacer()
-                    Text("Traffic every 4 seconds").smallText()
-                    Toggle("Auto-refresh", isOn: $auto).toggleStyle(.switch).labelsHidden()
-                }
-
-                Divider()
-                HStack {
-                    Text("Show mSense in the menu bar").fontWeight(.medium)
-                    Spacer()
-                    Toggle("Show mSense in the menu bar", isOn: $menu).toggleStyle(.switch).labelsHidden()
-                }
-                Divider()
-                HStack {
-                    Text("AI assistant").fontWeight(.medium)
-                    Spacer()
-                    Text(AIProvider(rawValue: ai)?.title ?? "Not set up").smallText()
-                    Button(ai.isEmpty ? "Set up" : "Change") {
-                        dismiss()
-                        ui?.ask()
-                        ui?.choosingAI = true
-                    }.buttonStyle(Quiet(small: true))
-                }
-            }.panel()
-        }.sheetFit(545, padding: 23, height: 840)
+        }.padding(23).sheetFrame(545, screenHeight(440, 750, margin: 100)).sheetSurface()
             .tint(Color.accent).disabled(model.busy).interactiveDismissDisabled(model.busy)
+            .sheet(isPresented: $showAccess) {
+                VStack {
+                    ScrollView { APICheckPanel().environment(model) }
+                    Button("Done") { showAccess = false }.keyboardShortcut(.cancelAction)
+                }.padding(18).frame(width: 540, height: screenHeight(400, 680, margin: 120))
+            }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
                 do {
                     let url = try result.get()
@@ -224,7 +250,7 @@ struct ConnectionSheet: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Its address, key and secret are removed from this device’s Keychain.")
+                Text("This removes its address, key and secret from Keychain and deletes its saved conversations and change history from this Mac.")
             }
     }
 }
