@@ -56,7 +56,7 @@ All of them show the built-in sample data.
 | --- | --- |
 | Mac | macOS 26 or later. The build script makes an app for the kind of Mac it runs on. Tested on Apple silicon. |
 | To build | Xcode 26 or later. Tested with Xcode 27.3. |
-| Firewall | OPNsense 26.1 is recommended. Other releases may lack some features, such as the timed undo. |
+| Firewall | OPNsense 26.1 is recommended. The minimum supported release is 25.1. Feature availability varies by release. See the [compatibility notes and local test lab](Testing/README.md). |
 
 There is no ready-made download. You build the app yourself, which takes one command.
 
@@ -324,12 +324,15 @@ swift test                          # tests, no firewall needed
 open -n mSense.app --args --demo    # demo mode, ignores the saved connection
 ```
 
-The tests use made-up records and an OPNsense simulator in memory. The Swift package keeps its original internal name, Harbor.
+The default tests use made-up records and an OPNsense simulator in memory. The Swift package keeps its original internal name, Harbor.
+
+Use the [Docker lab guide](Testing/README.md) to boot an isolated OPNsense VM, run authenticated API tests and validate firewall changes with traffic between two Linux clients. The guide explains how to [use existing ISOs or extract verified archives](Testing/README.md#choose-installer-media). It also covers [checking the matching release tags](Testing/README.md#check-the-opnsense-api-source) in the [OPNsense API source repository](https://github.com/opnsense/core.git).
 
 | Folder | Contents |
 | --- | --- |
 | `Sources/Harbor` | The app |
 | `Tests/HarborTests` | Tests and the firewall simulator |
+| `Testing` | Docker lab, release checks and validation results |
 | `Artwork` | The icon, the script that draws it and the README image |
 
 Reference: [API access](https://docs.opnsense.org/development/how-tos/api.html) · [Firewall API](https://docs.opnsense.org/development/api/core/firewall.html) · [Rule order](https://docs.opnsense.org/manual/firewall.html)
