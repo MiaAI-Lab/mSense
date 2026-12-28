@@ -10,11 +10,17 @@ struct RuleSentence: View {
                 tint: fields["action"] == "pass" ? .lime : .coral, size: 39)
             VStack(alignment: .leading, spacing: 5) {
                 Text(sentence).font(.ui(13, .semibold)).fixedSize(horizontal: false, vertical: true)
-                Text(
-                    fields.isEnabled
-                        ? (fields.flag("quick") ? "First match decides" : "Continue evaluating rules")
-                        : "Disabled · won’t affect traffic until enabled"
-                ).smallText()
+                if change.startsDisabled {
+                    Text("This rule will be saved disabled and won’t affect traffic.")
+                        .font(.ui(13, .semibold)).foregroundStyle(Color.amber)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("After saving, open the rule’s ••• menu in Firewall Rules and choose Enable when you’re ready.")
+                        .font(.ui(12)).fixedSize(horizontal: false, vertical: true)
+                } else if fields.isEnabled {
+                    Text(fields.flag("quick") ? "First match decides" : "Continue evaluating rules").smallText()
+                } else {
+                    Text("Disabled · won’t affect traffic until enabled").smallText()
+                }
             }
             Spacer(minLength: 0)
         }.panel(14)

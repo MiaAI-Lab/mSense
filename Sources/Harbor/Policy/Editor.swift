@@ -391,13 +391,17 @@ struct Editor: View {
     func finish(_ outcome: String) async {
         guard let change else { return }
         model.writing = false
-        if !outcome.hasPrefix("Restored") { model.completed.insert(request.id) }
+        let restored = outcome.hasPrefix("Restored")
+        if !restored { model.completed.insert(request.id) }
         let summary = change.displayKeys.map { FormSchema.title($0) + " → " + (change.fields[$0] ?? "") }.joined(
             separator: " · ")
         let detail = change.linkedWarning.map { title + " · Linked firewall rule\n" + $0 } ?? title
         model.report(
             outcome + " · " + change.title, detail + (summary.isEmpty ? "" : "\n" + summary),
             ai: request.proposed != nil, stage: model.live ? outcome : "Simulation · " + outcome)
+        if change.startsDisabled && !restored {
+            model.notice = "Rule saved disabled. Choose Enable from the rule’s ••• menu when ready."
+        }
         ui.sheet = nil
         ui.go(change.linkedWarning != nil && ui.section == .rules ? .rules : change.resource.section)
         if model.live {
