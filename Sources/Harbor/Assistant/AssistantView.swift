@@ -327,7 +327,7 @@ struct AssistantPanel: View {
                 .overlay(
                     RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(
                         typing ? Color.accent.opacity(0.6) : Color.hair.opacity(0.8)))
-            Text("AI can be wrong. Nothing changes until you apply it.").font(.ui(11)).foregroundStyle(Color.dim)
+            Text(model.readOnly ? "Read only · Choose Show to preview changes." : "AI can be wrong. Nothing changes until you apply it.").font(.ui(11)).foregroundStyle(Color.dim)
         }.padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 12)
     }
     private var ready: Bool { assistant.busy || !assistant.draft.clean.isEmpty }
@@ -433,6 +433,7 @@ private struct ProposalCard: View {
     @Environment(Assistant.self) private var assistant
     let proposal: Proposal
     let number: Int?
+    @State private var preview: Proposal?
     var danger: Bool {
         if case .change(let request) = proposal.step { return request.intent == .remove }
         return false
@@ -463,20 +464,43 @@ private struct ProposalCard: View {
             if !proposal.reason.isEmpty && !done {
                 Text(proposal.reason).smallText().fixedSize(horizontal: false, vertical: true)
             }
-            if done {
+            if let reason = proposal.previewReason(model), !done || proposal.waiting(model) != nil {
+                Text(reason).smallText()
+                Button {
+                    if done, let row = proposal.waiting(model), case .change(let request) = proposal.step {
+                        preview = Proposal(step: .change(EditRequest(resource: request.resource, intent: .enable, row: row)),
+                                           reason: "The saved record is still switched off.")
+                    } else {
+                        preview = proposal
+                    }
+                } label: {
+                    Label("Show", systemImage: "eye").frame(maxWidth: .infinity)
+                }.buttonStyle(Quiet()).buttonSizing(.flexible).disabled(blocked)
+                .sheet(item: $preview) { item in
+                    SuggestionPreview(proposal: item, reason: reason).environment(model)
+                }
+            } else if done {
                 if let row = proposal.waiting(model), case .change(let request) = proposal.step {
-                    HStack {
-                        Text("Saved, still switched off").smallText()
-                        Spacer(minLength: 6)
-                        Button("Switch on") {
-                            ui.edit(EditRequest(resource: request.resource, intent: .enable, row: row))
-                        }.buttonStyle(Quiet(small: true)).disabled(blocked)
+                    if request.resource == .rule, let rule = row.defaultLANRule {
+                        Notice(message: rule.aiRefusal, icon: "hand.raised.fill", tint: .amber)
+                    } else {
+                        HStack {
+                            Text("Saved, still switched off").smallText()
+                            Spacer(minLength: 6)
+                            Button("Switch on") {
+                                ui.edit(EditRequest(resource: request.resource, intent: .enable, row: row,
+                                    proposed: "Switch on the saved suggestion."))
+                            }.buttonStyle(Quiet(small: true)).disabled(blocked)
+                        }
                     }
                 } else {
                     Text("Done").smallText()
                 }
+            } else if case .change(let request) = proposal.step, let rule = model.protectedLANRule(for: request) {
+                Notice(message: rule.aiRefusal, icon: "hand.raised.fill", tint: .amber)
             } else {
                 Button {
+                    guard proposal.previewReason(model) == nil else { return }
                     assistant.mark(proposal.id)
                     proposal.open(ui)
                 } label: {

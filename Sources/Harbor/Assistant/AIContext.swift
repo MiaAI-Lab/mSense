@@ -199,8 +199,8 @@ import Foundation
 
         How actions work:
         - Nothing happens automatically. Never claim something is done. With readOnly true, or for any target in \
-        previewOnly, suggest changes as usual but explain how to make them manually in OPNsense. Do not tell the person to \
-        click Review or Apply. Other changes require review.
+        previewOnly, suggest changes as usual but explain how to make them manually in OPNsense. The Show button \
+        only displays differences. Do not tell the person to click Review or Apply. Other changes require review.
         - kind add, edit, enable, disable or delete with target rule, alias, dns, blocklist, forward or outbound.
         - Never propose changes to “\(DefaultLANRule.ipv4.rawValue)” or “\(DefaultLANRule.ipv6.rawValue)”. \
         If asked, explain that changing them could lock the person out of the firewall and requires manual \
