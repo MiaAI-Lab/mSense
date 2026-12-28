@@ -75,7 +75,7 @@ All of them show the built-in sample data.
 
 ## Install on a Mac
 
-1. Download the DMG from the [latest release](https://github.com/MiaAI-Lab/mSense-opnsense-mac-app/releases/latest).
+1. Download the DMG from the [latest release](https://github.com/MiaAI-Lab/mSense/releases/latest).
 2. Open it and drag **mSense** to **Applications**.
 3. Allow it once, as described next.
 
@@ -102,8 +102,8 @@ The app isn't in the App Store. You install it from your Mac with Xcode, which t
 3. In **Terminal**, get the code and make your settings file:
 
    ```sh
-   git clone https://github.com/MiaAI-Lab/mSense-opnsense-mac-app.git
-   cd mSense-opnsense-mac-app
+   git clone https://github.com/MiaAI-Lab/mSense.git
+   cd mSense
    cp iOS/Local.xcconfig.example iOS/Local.xcconfig
    open -e iOS/Local.xcconfig
    ```
@@ -413,8 +413,8 @@ This is the Mac app. For iPhone and iPad, see [above](#install-on-an-iphone-or-i
 You need Xcode 26 or later. Tested with Xcode 27.3. Install it from the App Store and open it once, so it can finish setting up. Then, in Terminal:
 
 ```sh
-git clone https://github.com/MiaAI-Lab/mSense-opnsense-mac-app.git
-cd mSense-opnsense-mac-app
+git clone https://github.com/MiaAI-Lab/mSense.git
+cd mSense
 ./build.sh
 mv mSense.app /Applications/
 ```
