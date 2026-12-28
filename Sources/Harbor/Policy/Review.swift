@@ -1,10 +1,26 @@
 import SwiftUI
 
+extension Change {
+    var reviewState: String {
+        let next = fields.isEnabled ? "enabled" : "disabled"
+        if intent.creating { return "Will be " + next }
+        let current = original.isEnabled ? "enabled" : "disabled"
+        if current == next { return "Stays " + current }
+        return "Currently " + current + " → Will be " + next
+    }
+}
+
 struct Review: View {
     @Environment(Monitor.self) var model
     let change: Change
     let timed: Bool
     @Binding var confirmed: Bool
+    private func value(_ key: String, in row: Row) -> String {
+        if change.resource == .forward && key == "disabled" {
+            return row.isEnabled ? "Enabled" : "Disabled"
+        }
+        return change.schema.label(key, row[key] ?? "")
+    }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -16,8 +32,9 @@ struct Review: View {
                     Spacer()
                     if change.intent != .remove {
                         Badge(
-                            title: change.fields.isEnabled ? "Enabled" : "Disabled",
+                            title: change.reviewState,
                             tone: change.fields.isEnabled ? .lime : .dim)
+                            .fixedSize()
                     }
                 }
                 if change.resource == .rule { RuleSentence(change: change) }
@@ -65,16 +82,15 @@ struct Review: View {
                             Divider()
 
                             HStack(alignment: .top) {
-                                Text(FormSchema.title(key, in: change.resource)).foregroundStyle(Color.dim).frame(
-                                    width: 154, alignment: .leading)
+                                let state = change.resource == .forward && key == "disabled"
+                                Text(state ? "State" : FormSchema.title(key, in: change.resource))
+                                    .foregroundStyle(Color.dim).frame(width: 154, alignment: .leading)
                                 if !change.intent.creating {
-                                    Text(change.schema.label(key, change.original[key] ?? "")).frame(
+                                    Text(value(key, in: change.original)).frame(
                                         maxWidth: .infinity, alignment: .leading)
                                 }
-                                Text(change.schema.label(key, change.fields[key] ?? "")).foregroundStyle(
-                                    Color.accent
-                                )
-                                .fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading)
+                                Text(value(key, in: change.fields)).foregroundStyle(Color.accent)
+                                    .fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading)
                             }.textSelection(.enabled)
                         }
                     }.panel(16)

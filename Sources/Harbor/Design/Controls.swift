@@ -6,6 +6,7 @@ import SwiftUI
 struct HarborSwitch: ToggleStyle {
     @AppStorage(Accent.key) private var accentHex = Accent.standard
     var compact = false
+    var greenWhenOn = false
     func makeBody(configuration: Configuration) -> some View {
         let _ = accentHex
         Button {
@@ -17,7 +18,7 @@ struct HarborSwitch: ToggleStyle {
                 ZStack(alignment: configuration.isOn ? .trailing : .leading) {
                     Capsule().fill(
                         configuration.isOn
-                            ? AnyShapeStyle(Color.accentFill.gradient) : AnyShapeStyle(Color.dim.opacity(0.32))
+                            ? AnyShapeStyle((compact || greenWhenOn ? Color.green : Color.accentFill).gradient) : AnyShapeStyle(Color.dim.opacity(0.32))
                     )
                     .frame(width: 40, height: 22)
                     Capsule().fill(.white).shadow(color: .black.opacity(0.2), radius: 2, y: 1)
