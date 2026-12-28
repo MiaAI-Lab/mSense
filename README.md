@@ -77,13 +77,19 @@ All of them show the built-in sample data.
 
 1. Download the DMG from the [latest release](https://github.com/MiaAI-Lab/mSense-opnsense-mac-app/releases/latest).
 2. Open it and drag **mSense** to **Applications**.
-3. Open mSense from Applications.
+3. Allow it once, as described next.
 
-The download is signed, and Apple has checked it for malicious software. You can also [build the app yourself](#build-it-yourself).
+**The first time you open it,** macOS blocks mSense, because the download isn't registered with Apple:
+
+1. Open mSense from Applications. macOS says it couldn't be opened. Click **Done**, not Move to Trash.
+2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+3. Next to the message about mSense, click **Open Anyway** and confirm with your password.
+
+After that it opens normally. Only do this with a download from this repository. Each release lists the SHA-256 checksum of its DMG, so you can check that yours is the same. If you'd rather not allow it, [build the app yourself](#build-it-yourself) from the code.
 
 The app opens with sample data, so you can look around and practice changes before you connect anything. Nothing in the demo reaches a real firewall. Once you are connected, **Settings → Try demo** brings it back.
 
-**To update:** quit mSense, download the new version and drag it to Applications again. Your saved connections are kept. If you built mSense yourself before, macOS may ask once for access to the Keychain. Choose **Always Allow**.
+**To update:** quit mSense, download the new version and drag it to Applications again. Your saved connections are kept. macOS asks you to allow the new version again, and may ask once for access to the Keychain. Choose **Always Allow**.
 
 **To uninstall:** forget each firewall in **Settings**, then delete the app. Remove the API key on OPNsense too.
 
@@ -341,7 +347,7 @@ Claude, Gemini and ChatGPT run through tools that only exist on a Mac. Pair the 
 2. On the iPhone or iPad, go to **Settings**, tap **Pair** at the top and scan the code.
 
 > [!NOTE]
-> The Mac needs mSense 1.1 or later. Version 1.0.0 can't pair. If 1.1 isn't in the [releases](https://github.com/MiaAI-Lab/mSense-opnsense-mac-app/releases) yet, [build the Mac app yourself](#build-it-yourself).
+> The Mac needs mSense 1.1 or later. Version 1.0.0 can't pair.
 
 - The Mac has to be awake with mSense running, and both devices in the same network or VPN.
 - The connection is encrypted, and only devices you paired can use it.
@@ -382,6 +388,7 @@ Widgets and alerts read the firewall directly, without a server in between. So t
 | "Check your API key and secret" | Import the key file again, or create a new key. |
 | "Access denied" | Add the missing privilege from the table above. |
 | Cannot connect | Open the same address in a browser. Check that it starts with `https://` and has the right port. If macOS blocked it, allow mSense under **System Settings → Privacy & Security → Local Network**. |
+| macOS says mSense can't be opened | Allow it once under **System Settings → Privacy & Security**. See [Install on a Mac](#install-on-a-mac). |
 | macOS keeps asking for the Keychain | Choose **Always Allow**. If you build the app yourself, the question returns after a rebuild unless the app is signed with an Apple Development certificate. You can create one in Xcode under **Settings → Accounts → Manage Certificates**. |
 | Cannot connect from an iPhone or iPad | Allow local network access in the Settings app, under **Apps → mSense**. Away from home, connect through your VPN first. |
 | Xcode: "Failed to register bundle identifier" | Someone else has that ID. Choose another in `iOS/Local.xcconfig`. |

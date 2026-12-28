@@ -11,13 +11,14 @@
 
 ### Changed
 
+- The download is no longer registered with Apple. macOS asks you to allow it once in System Settings. The README shows how.
 - The Mac app and the iPhone and iPad app are now built from the same source.
 
 ## 1.0.0 - 28 December 2026
 
 ### Added
 
-- **A ready-made download.** A DMG for Apple silicon and Intel, signed and checked by Apple. You no longer need Xcode.
+- **A ready-made download.** A DMG for Apple silicon and Intel. You no longer need Xcode.
 - **Several firewalls.** Add as many as you like in Settings, give them names, and switch in the **Firewall** menu or at the bottom of the sidebar.
 - A privacy policy in Settings.
 
