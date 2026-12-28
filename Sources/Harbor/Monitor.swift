@@ -136,7 +136,7 @@ struct Sample: Identifiable {
     var samples = Demo.samples()
     var selected = "igb0"
     var firmware = "26.1 · Demo"
-    var history: [HistoryEntry] = []
+    private(set) var history: [HistoryEntry] = []
     var writing = false { didSet { if oldValue && !writing { wrote = Date() } } }
     /// Readings that began before the last change are out of date.
     @ObservationIgnored private var wrote = Date.distantPast
