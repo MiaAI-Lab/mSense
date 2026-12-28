@@ -57,6 +57,11 @@ All of them show the built-in sample data.
 
 ### iPhone and iPad
 
+<p align="center">
+  <a href="https://mia-ai.net/apps/msense#ios"><img src="Previews/iPhone-Film.png" width="260" alt="Watch mSense on iPhone, a 33-second video"></a><br>
+  <a href="https://mia-ai.net/apps/msense#ios">Watch mSense on iPhone (33 seconds)</a>
+</p>
+
 | Overview | Ask AI | Rules | Widget and alert |
 | --- | --- | --- | --- |
 | ![The overview on an iPhone](Previews/iPhone-Overview.png) | ![Ask AI suggesting a rule on an iPhone](Previews/iPhone-AskAI.png) | ![Firewall rules on an iPhone](Previews/iPhone-Rules.png) | ![A widget and an alert on the Home Screen](Previews/iPhone-Widget.png) |
