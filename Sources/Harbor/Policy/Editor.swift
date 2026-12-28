@@ -22,7 +22,8 @@ struct Editor: View {
     @State private var rulePage = 0
     var timed: Bool {
         !model.live && request.resource == .rule
-            || PolicyClient.usesTimer(resource: request.resource, version: model.firmware)
+            || PolicyClient.usesTimer(
+                resource: request.resource, version: model.firmware, apiVersion: model.profile.apiVersion)
     }
     var target: String { model.live ? model.profile.address : "Demo · local changes only" }
     var isPending: Bool { revision != nil || demoPending }

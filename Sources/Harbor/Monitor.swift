@@ -228,10 +228,12 @@ struct Sample: Identifiable {
         } catch { self.error = error.localizedDescription }
     }
     func disconnect() {
+        let oldAddress = profile.address
         do { try Profile.forget() } catch {
             self.error = error.localizedDescription
             return
         }
+        APICompatibilityCache.shared.reset(for: oldAddress)
         loadDemo()
     }
     private func loadDemo() {
@@ -349,10 +351,15 @@ struct Sample: Identifiable {
                     unread[id] = nil
                     if issues[id] != nil { issues[id] = nil }
                     if id == .overview { record(started) }
+                    if id == .system, let versions = records.first?["versions"],
+                        let parsed = OPNsenseVersion(parsing: versions)
+                    {
+                        APICompatibilityCache.shared.setVersion(parsed, for: profile.address)
+                    }
                 case .failure(let problem):
                     failures[id] = problem.localizedDescription
                     if !(problem is CancellationError) { unread[id] = failures[id] }
-                    // Before 25.7 there were no separate blocklists. Only their own page has to say so.
+                    // Some releases lack individual blocklists. Only their own page has to say so.
                     if id == .blocklists && requested != id { continue }
                     if !(problem is CancellationError), issues[id] != failures[id] { issues[id] = failures[id] }
                 }
@@ -389,9 +396,28 @@ struct Sample: Identifiable {
         if firmware.isEmpty { Task { await readUpdate() } }
         guard let failures = await pull(sections) else { return }
         if failures.count == sections.count && (only == nil || (sections.contains(.overview) && rows.isEmpty)) {
-            error = failures[.gateways] ?? "Could not connect."
+            let denied = sections.filter { failures[$0]?.hasPrefix("Access denied") == true }
+            error = Self.connectionFailure(
+                sections: sections, problems: failures, denied: denied,
+                version: profile.apiVersion.hintVersion ?? APICompatibilityCache.shared.version(for: profile.address))
         }
         if only == nil { syncMigrationStatus() }
+    }
+    nonisolated static func connectionFailure(
+        sections: [SectionID], problems: [SectionID: String], denied: [SectionID], version: OPNsenseVersion? = nil
+    ) -> String {
+        if denied.count > 1 {
+            let ordered = sections.filter { denied.contains($0) }
+            var seen = Set<String>()
+            let needed = ordered.compactMap { API.privilege(for: $0.path, version: version) }.filter {
+                seen.insert($0).inserted
+            }
+            if !needed.isEmpty {
+                return "Access denied. Add privileges under System → Access → Users: "
+                    + needed.joined(separator: ", ") + "."
+            }
+        }
+        return problems[.gateways] ?? problems.values.first ?? "Could not connect."
     }
     /// Reads from a new firewall first, and only replaces the current connection once that worked.
     private func connect(_ draft: Profile) async {
@@ -399,6 +425,7 @@ struct Sample: Identifiable {
         let started = Date()
         error = ""
         observed = ""
+        APICompatibilityCache.shared.reset(for: draft.address)
         let api = API(draft)
         defer { api.session.invalidateAndCancel() }
         async let legacy = try? api.legacyRules()
@@ -410,15 +437,39 @@ struct Sample: Identifiable {
             return
         }
         var problems: [SectionID: String] = [:]
+        var denied: [SectionID] = []
         var data: [SectionID: [Row]] = [:]
         for (id, result) in results {
             switch result {
             case .success(let records): data[id] = records
-            case .failure(let problem): problems[id] = problem.localizedDescription
+            case .failure(let problem):
+                problems[id] = problem.localizedDescription
+                if problem is AccessDenied { denied.append(id) }
             }
         }
+        // A limited key may have only a non-dashboard privilege (for example DNS).
+        if data.isEmpty, !denied.isEmpty {
+            for id in SectionID.network where !SectionID.primary.contains(id) {
+                if let records = try? await api.fetch(id) {
+                    data[id] = records
+                    break
+                }
+                guard token == generation, !Task.isCancelled, !writing else { return }
+            }
+            guard token == generation, !Task.isCancelled, !writing, api.trust.observed.isEmpty else { return }
+        }
         guard !data.isEmpty else {
-            error = problems[.gateways] ?? "Could not connect."
+            error = Self.connectionFailure(
+                sections: SectionID.primary, problems: problems, denied: denied, version: api.effectiveVersion)
+            return
+        }
+        var detected = data[.system]?.first?["versions"].flatMap(OPNsenseVersion.init(parsing:))
+        if detected == nil {
+            detected = (try? await api.firmware()).flatMap(OPNsenseVersion.init(parsing:))
+            guard token == generation, !Task.isCancelled, !writing else { return }
+        }
+        if detected?.supported == false {
+            error = OPNsenseVersion.unsupportedMessage
             return
         }
         do { try draft.save() } catch {
@@ -432,7 +483,9 @@ struct Sample: Identifiable {
         rows.replace(data)
         legacyInventory = saved
         for id in data.keys { lastRead[id] = started }
+        if let detected { APICompatibilityCache.shared.setVersion(detected, for: draft.address) }
         issues = problems
+        unread = problems
         live = true
         updated = Date()
         record(started)

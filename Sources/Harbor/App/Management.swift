@@ -96,7 +96,8 @@ struct SystemView: View {
                 Divider()
                 LabeledContent(
                     "Rule confirmation",
-                    value: PolicyClient.usesTimer(resource: .rule, version: model.firmware)
+                    value: PolicyClient.usesTimer(
+                        resource: .rule, version: model.firmware, apiVersion: model.profile.apiVersion)
                         ? "60-second rollback" : "Manual review")
             }.panel()
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
@@ -115,7 +116,7 @@ struct SystemView: View {
             ("ZFS ARC", item.firstValue("arc_frmt")),
             (
                 "Rule confirmation",
-                PolicyClient.usesTimer(resource: .rule, version: model.firmware)
+                PolicyClient.usesTimer(resource: .rule, version: model.firmware, apiVersion: model.profile.apiVersion)
                     ? "60-second rollback" : "Manual review"
             ),
         ].filter { !$0.1.isEmpty }
