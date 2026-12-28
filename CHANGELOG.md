@@ -22,6 +22,19 @@
 - mSense checks saved port forward addresses, ports and other restrictions before applying. If they differ, inspect pending settings in the console before reloading the filter.
 - After a failed save, mSense can check the saved record without resending the change. **Unconfirmed** means the firewall may have received it. Check the current state before trying again.
 
+## 1.0.0 - 28 December 2026
+
+### Added
+
+- **A ready-made download.** A DMG for Apple silicon and Intel, signed and checked by Apple. You no longer need Xcode.
+- **Several firewalls.** Add as many as you like in Settings, give them names, and switch in the **Firewall** menu or at the bottom of the sidebar.
+- A privacy policy in Settings.
+
+### Fixed
+
+- Settings scroll when they are taller than the screen.
+- Changing the address no longer clears a key you just typed.
+
 ## 27 December 2026
 
 ### Added

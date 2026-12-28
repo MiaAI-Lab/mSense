@@ -155,7 +155,7 @@ final class APICompatibilityCache: @unchecked Sendable {
     }
 }
 
-struct Profile: Codable, Equatable {
+struct Profile: Codable, Equatable, Identifiable {
     var address = "https://192.168.1.1"
     var key = ""
     var secret = ""
@@ -163,26 +163,21 @@ struct Profile: Codable, Equatable {
     var apiVersion: APIVersion = .automatic
     var readOnly = false
 
-    enum CodingKeys: String, CodingKey { case address, key, secret, pin, apiVersion, readOnly }
-    init(
-        address: String = "https://192.168.1.1", key: String = "", secret: String = "", pin: String = "",
-        apiVersion: APIVersion = .automatic
-    ) {
-        self.address = address
-        self.key = key
-        self.secret = secret
-        self.pin = pin
-        self.apiVersion = apiVersion
+    /// Chosen by the person.
+    var name: String?
+    /// What the firewall calls itself. Kept so a list can name it without asking.
+    var known: String?
+
+    /// The same for every way to type one address. Each saved firewall has its own.
+    var id: String { (try? origin()).flatMap(Self.place) ?? address.lowercased() }
+    private static func place(_ url: URL) -> String? {
+        guard let host = url.host()?.lowercased() else { return nil }
+        guard let port = url.port, port != 443 else { return host }
+        return host + ":" + String(port)
     }
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        address = try c.decodeIfPresent(String.self, forKey: .address) ?? "https://192.168.1.1"
-        key = try c.decodeIfPresent(String.self, forKey: .key) ?? ""
-        secret = try c.decodeIfPresent(String.self, forKey: .secret) ?? ""
-        pin = try c.decodeIfPresent(String.self, forKey: .pin) ?? ""
-        readOnly = try c.decodeIfPresent(Bool.self, forKey: .readOnly) ?? false
-        apiVersion = try c.decodeIfPresent(APIVersion.self, forKey: .apiVersion) ?? .automatic
-    }
+    var title: String { [name, known].compactMap { $0 }.first { !$0.isEmpty } ?? id }
+    /// Everything that matters for connecting. A new name doesn't make it another connection.
+    var login: [String] { [address, key, secret, pin, apiVersion.rawValue, String(readOnly)] }
 
     func origin() throws -> URL {
         guard let parts = URLComponents(string: address), parts.scheme == "https",
@@ -199,19 +194,39 @@ struct Profile: Codable, Equatable {
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: "local.harbor.opnsense", kSecAttrAccount as String: "firewall",
     ]
-    static func read() throws -> Profile? {
+    /// The firewall that is open.
+    static func read() throws -> Profile? { try all().first }
+    /// Every saved firewall, the open one first.
+    static func all() throws -> [Profile] {
         var q = query
         q[kSecReturnData as String] = true
         var value: CFTypeRef?
         let result = SecItemCopyMatching(q as CFDictionary, &value)
-        if result == errSecItemNotFound { return nil }
+        if result == errSecItemNotFound { return [] }
         guard result == errSecSuccess, let data = value as? Data else {
             throw Problem("Unable to read Keychain. Unlock it and reopen mSense.")
         }
-        return try JSONDecoder().decode(Profile.self, from: data)
+        return try JSONDecoder().decode(Stored.self, from: data).list
     }
-    func save() throws {
-        let changes: [String: Any] = [kSecValueData as String: try JSONEncoder().encode(self)]
+    /// One item for all of them, so they change together. The open one is written the way earlier versions did,
+    /// and those can still read it.
+    struct Stored: Codable {
+        var list: [Profile]
+        private enum Keys: String, CodingKey { case others }
+        init(_ list: [Profile]) { self.list = list }
+        init(from decoder: Decoder) throws {
+            let open = try Profile(from: decoder)
+            list = [open] + (try decoder.container(keyedBy: Keys.self).decodeIfPresent([Profile].self, forKey: .others) ?? [])
+        }
+        func encode(to encoder: Encoder) throws {
+            try list.first?.encode(to: encoder)
+            var more = encoder.container(keyedBy: Keys.self)
+            try more.encode(Array(list.dropFirst()), forKey: .others)
+        }
+    }
+    static func keep(_ list: [Profile]) throws {
+        guard !list.isEmpty else { return try forget() }
+        let changes: [String: Any] = [kSecValueData as String: try JSONEncoder().encode(Stored(list))]
         var result = SecItemUpdate(Self.query as CFDictionary, changes as CFDictionary)
         if result == errSecItemNotFound {
             var q = Self.query.merging(changes) { _, new in new }
@@ -220,12 +235,33 @@ struct Profile: Codable, Equatable {
         }
         guard result == errSecSuccess else { throw Problem("Keychain could not save this connection.") }
     }
+    /// Forgets every firewall.
     static func forget() throws {
         let result = SecItemDelete(query as CFDictionary)
         guard [errSecSuccess, errSecItemNotFound].contains(result) else {
             throw Problem("Keychain could not remove this connection.")
         }
     }
+}
+
+extension Profile {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        address = try c.decodeIfPresent(String.self, forKey: .address) ?? "https://192.168.1.1"
+        key = try c.decodeIfPresent(String.self, forKey: .key) ?? ""
+        secret = try c.decodeIfPresent(String.self, forKey: .secret) ?? ""
+        pin = try c.decodeIfPresent(String.self, forKey: .pin) ?? ""
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        known = try c.decodeIfPresent(String.self, forKey: .known)
+        readOnly = try c.decodeIfPresent(Bool.self, forKey: .readOnly) ?? false
+        apiVersion = try c.decodeIfPresent(APIVersion.self, forKey: .apiVersion) ?? .automatic
+    }
+}
+
+/// Where the firewalls are saved. Tests bring their own, so they never touch a real login.
+struct Keyring {
+    var read: () throws -> [Profile] = Profile.all
+    var write: ([Profile]) throws -> Void = Profile.keep
 }
 
 final class Trust: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
@@ -277,10 +313,27 @@ extension Dictionary where Key == String, Value == String {
         return "—"
     }
 }
+/// Keeps a session usable for as long as anyone can still ask something through it.
+/// Starting a request on a session that was invalidated ends the app.
+private final class Line: @unchecked Sendable {
+    let session: URLSession
+    private let lock = NSLock()
+    private var shut = false
+    init(_ session: URLSession) { self.session = session }
+    var closed: Bool { lock.withLock { shut } }
+    func close() {
+        lock.withLock { shut = true }
+        session.getAllTasks { for task in $0 { task.cancel() } }
+    }
+    deinit { session.finishTasksAndInvalidate() }
+}
 struct API: Sendable {
     let profile: Profile
     let trust: Trust
-    let session: URLSession
+    private let line: Line
+    var session: URLSession { line.session }
+    /// Ends what is being asked and refuses anything new.
+    func close() { line.close() }
     /// For the few steps that keep the firewall busy, such as downloading blocklists.
     static let extendedTimeouts: [String: TimeInterval] = [
         Resource.blocklist.applyPath: 180, Resource.host.applyPath: 60, Resource.alias.applyPath: 60,
@@ -296,7 +349,7 @@ struct API: Sendable {
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.timeoutIntervalForRequest = 10
         config.timeoutIntervalForResource = 18
-        session = URLSession(configuration: config, delegate: trust, delegateQueue: nil)
+        line = Line(URLSession(configuration: config, delegate: trust, delegateQueue: nil))
     }
     func fetch(_ section: SectionID) async throws -> [Row] {
         guard section.hasAPI else { return [] }
@@ -367,8 +420,7 @@ struct API: Sendable {
         @Sendable func read(_ name: String, _ keys: [String]) async throws -> Row {
             let object = try Self.object(await request("diagnostics/system/" + name))
             let values = object["memory"] as? Object ?? object
-            return Dictionary(
-                uniqueKeysWithValues: keys.compactMap { key in JSONFields.text(values[key]).map { (key, $0) } })
+            return Dictionary(uniqueKeysWithValues: keys.compactMap { key in JSONFields.text(values[key]).map { (key, $0) } })
         }
         async let information = read("systemInformation", ["name", "versions"])
         async let resources = read("systemResources", ["used", "total", "used_frmt", "total_frmt", "arc_frmt"])
@@ -516,6 +568,7 @@ struct API: Sendable {
         }
         let auth = Data((profile.key + ":" + profile.secret).utf8).base64EncodedString()
         request.setValue("Basic " + auth, forHTTPHeaderField: "Authorization")
+        guard !line.closed else { throw CancellationError() }
         let (data, response): (Data, URLResponse)
         if let timeout = Self.extendedTimeouts[Self.snakeCase(path)] {
             let config = session.configuration
@@ -529,6 +582,7 @@ struct API: Sendable {
                 where lost.code == .networkConnectionLost && body == nil
             {
                 // The firewall closed an idle connection. Reading again is safe. Changes are never repeated.
+                guard !line.closed else { throw CancellationError() }
                 (data, response) = try await session.data(for: request)
             }
         }

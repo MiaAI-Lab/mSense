@@ -7,6 +7,11 @@ import Security
 enum AIProvider: String, CaseIterable, Identifiable {
     case claude, gemini, chatgpt, custom
     var id: Self { self }
+    @MainActor static var offered: [AIProvider] {
+        [.claude, .gemini, .chatgpt, .custom]
+    }
+    /// The saved choice, if this device can use it.
+    @MainActor static func saved(_ raw: String) -> AIProvider? { AIProvider(rawValue: raw).flatMap { offered.contains($0) ? $0 : nil } }
     var title: String {
         switch self {
         case .claude: "Claude"
@@ -20,7 +25,8 @@ enum AIProvider: String, CaseIterable, Identifiable {
         case .claude: "Your Claude subscription, through Claude Code"
         case .gemini: "Your Google subscription, through Antigravity"
         case .chatgpt: "Your ChatGPT subscription, through Codex"
-        case .custom: "Ollama, LM Studio or any OpenAI-compatible address"
+        case .custom:
+            "Ollama, LM Studio or any OpenAI-compatible address"
         }
     }
     var tool: String? {
@@ -61,9 +67,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
         ]
         let nvm = home + "/.nvm/versions/node"
         let versions = (try? FileManager.default.contentsOfDirectory(atPath: nvm)) ?? []
-        list += versions.sorted { $0.localizedStandardCompare($1) == .orderedDescending }.map {
-            nvm + "/" + $0 + "/bin"
-        }
+        list += versions.sorted { $0.localizedStandardCompare($1) == .orderedDescending }.map { nvm + "/" + $0 + "/bin" }
         return list
     }
     var executable: URL? {
@@ -198,11 +202,8 @@ struct Tool: Sendable {
     static func explain(_ provider: AIProvider, _ raw: String) -> Problem {
         let message = raw.clean
         let low = message.lowercased()
-        if ["log in", "login", "logged out", "sign in", "unauthorized", "authentic", "401"].contains(
-            where: low.contains)
-        {
-            return Problem(
-                "\(provider.title) needs you to sign in. Run “\(provider.signIn)” in Terminal, then try again.")
+        if ["log in", "login", "logged out", "sign in", "unauthorized", "authentic", "401"].contains(where: low.contains) {
+            return Problem("\(provider.title) needs you to sign in. Run “\(provider.signIn)” in Terminal, then try again.")
         }
         if ["limit reached", "usage limit", "rate limit", "quota", "429"].contains(where: low.contains) {
             return Problem("\(provider.title) has reached its usage limit. Try again later or choose another AI.")
@@ -254,10 +255,9 @@ struct Tool: Sendable {
         process.environment = [
             "HOME": NSHomeDirectory(), "USER": NSUserName(), "LOGNAME": NSUserName(), "LANG": "en_US.UTF-8",
             "TMPDIR": NSTemporaryDirectory(), "TERM": "dumb", "NO_COLOR": "1",
-            "PATH":
-                ([file.deletingLastPathComponent().path] + AIProvider.folders + [
-                    "/usr/bin", "/bin", "/usr/sbin", "/sbin",
-                ]).joined(separator: ":"),
+            "PATH": ([file.deletingLastPathComponent().path] + AIProvider.folders + [
+                "/usr/bin", "/bin", "/usr/sbin", "/sbin",
+            ]).joined(separator: ":"),
         ]
         let (to, from, issues) = (Pipe(), Pipe(), Pipe())
         process.standardInput = to
@@ -300,6 +300,7 @@ struct Tool: Sendable {
 
 /// A server that speaks the OpenAI chat format, on this Mac, in the network or on the internet.
 struct AIEndpoint: Sendable {
+    static let example = "http://localhost:11434/v1"
     static let addressKey = "aiAddress"
     var address: String
     var model: String
@@ -315,7 +316,10 @@ struct AIEndpoint: Sendable {
         guard var parts = URLComponents(string: address.clean), let host = parts.host?.lowercased(), !host.isEmpty,
             parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
             ["http", "https"].contains(parts.scheme?.lowercased() ?? "")
-        else { throw Problem("Enter the address of your model, such as http://localhost:11434/v1.") }
+        else { throw Problem("Enter the address of your model, such as \(Self.example).") }
+        if Self.elsewhere(host) {
+            throw Problem("“\(host)” means this device itself. Enter the address of the computer your model runs on.")
+        }
         if parts.scheme?.lowercased() == "http" && !Self.nearby(host) {
             throw Problem("Use https:// for a server outside your own network.")
         }
@@ -323,6 +327,9 @@ struct AIEndpoint: Sendable {
         if parts.path.isEmpty { parts.path = "/v1" }
         guard let url = parts.url else { throw Problem("Check the address of your model.") }
         return url
+    }
+    static func elsewhere(_ host: String) -> Bool {
+        false
     }
     static func nearby(_ host: String) -> Bool {
         let bare = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))

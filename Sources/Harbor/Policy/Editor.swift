@@ -22,11 +22,7 @@ struct Editor: View {
     @State private var expirationChecked = false
     @State private var seconds = 60
     @State private var rulePage = 0
-    var timed: Bool {
-        !model.live && request.resource == .rule
-            || PolicyClient.usesTimer(
-                resource: request.resource, version: model.firmware, apiVersion: model.profile.apiVersion)
-    }
+    var timed: Bool { model.usesTimer(for: request.resource) }
     var target: String { model.live ? model.profile.address : "Demo · local changes only" }
     var isPending: Bool { revision != nil || demoPending }
     var title: String { request.operation }
@@ -48,7 +44,6 @@ struct Editor: View {
         guard let change, let opened, !request.intent.direct else { return false }
         return change.fields != opened
     }
-    var closable: Bool { !busy && (!isPending || expirationChecked) }
     var body: some View {
         if let rule = change?.protectedLANRule, !lockoutConfirmed {
             VStack(spacing: 18) {
@@ -116,77 +111,70 @@ struct Editor: View {
                 ).frame(maxHeight: .infinity)
             }
             ErrorNotice(message: error).padding(.horizontal, 22)
-        }.sheetActions {
-            VStack(spacing: 0) {
-                ActionBar {
-                    if busy {
-                        ProgressView().controlSize(.small)
-                        Text(change == nil ? "Loading…" : "Waiting for OPNsense…").smallText()
+        }.sheetActions { VStack(spacing: 0) {
+            ActionBar {
+                if busy {
+                    ProgressView().controlSize(.small)
+                    Text(change == nil ? "Loading…" : "Waiting for OPNsense…").smallText()
+                    RowSpacer()
+                } else if isPending {
+                    if expirationChecked {
                         RowSpacer()
-                    } else if isPending {
-                        if expirationChecked {
-                            RowSpacer()
-                            Button("Close") { close() }.buttonStyle(Quiet())
-                        } else {
-                            if started == nil { Button("Close without restoring") { close() }.buttonStyle(Quiet()) }
-                            RowSpacer()
-                            Button {
-                                Task { await restorePrevious() }
-                            } label: {
-                                ViewThatFits(in: .horizontal) {
-                                    Text("Restore previous rules")
-                                    Text("Restore")
-                                }
-                            }.buttonStyle(Quiet()).accessibilityLabel("Restore previous rules")
-                                .disabled(waitingForExpiry)
-                            if started != nil && !uncertain {
-                                Button("Keep changes") { Task { await keep() } }.buttonStyle(Primary()).disabled(
-                                    seconds <= 5 || waitingForExpiry)
-                            }
-                        }
+                        Button("Close") { close() }.buttonStyle(Quiet())
                     } else {
-                        Button(staged ? "Close" : "Cancel") { close() }.keyboardShortcut(.cancelAction).buttonStyle(
-                            Quiet())
+                        if started == nil { Button("Close without restoring") { close() }.buttonStyle(Quiet()) }
                         RowSpacer()
-                        if change == nil {
-                            Button("Open console") { ui.console("/") }.buttonStyle(Quiet())
-                            Button("Retry") { Task { await load() } }.buttonStyle(Primary())
-                        } else if staged {
-                            Button("Check console") { ui.console("/") }.buttonStyle(Quiet())
-                        } else if reviewing {
-                            if !request.intent.direct {
-                                Button("Back") {
-                                    reviewing = false
-                                    error = ""
-                                    confirmed = false
-                                    pairConfirmed = false
-                                }.buttonStyle(Quiet())
+                        Button { Task { await restorePrevious() } } label: {
+                            ViewThatFits(in: .horizontal) {
+                                Text("Restore previous rules")
+                                Text("Restore")
                             }
-                            Button(model.live ? (timed ? "Apply with rollback" : "Save and apply") : "Apply in demo") {
-                                Task { await apply() }
-                            }.buttonStyle(Primary(danger: request.intent == .remove))
-                                .disabled(model.writing || model.editRestriction(request.resource) != nil || (model.live && !timed && !confirmed)
-                                    || (change?.linkedWarning != nil && !pairConfirmed))
-                        } else {
-                            Button("Review changes", systemImage: "arrow.right") {
-                                let issues = change?.errors() ?? []
-                                error = issues.joined(separator: "\n")
-                                if issues.isEmpty { reviewing = true } else { logFailure("Review", error) }
-                            }.buttonStyle(Primary()).keyboardShortcut(.return, modifiers: .command)
+                        }.buttonStyle(Quiet()).accessibilityLabel("Restore previous rules")
+                            .disabled(waitingForExpiry)
+                        if started != nil && !uncertain {
+                            Button("Keep changes") { Task { await keep() } }.buttonStyle(Primary()).disabled(
+                                seconds <= 5 || waitingForExpiry)
                         }
                     }
-                }.padding(.horizontal, 22).padding(.vertical, 16)
-            }
-        }.sheetFrame(730, height).sheetSurface()
+                } else {
+                    Button(staged ? "Close" : "Cancel") { close() }.keyboardShortcut(.cancelAction).buttonStyle(Quiet())
+                    RowSpacer()
+                    if change == nil {
+                        Button("Open console") { ui.console("/") }.buttonStyle(Quiet())
+                        Button("Retry") { Task { await load() } }.buttonStyle(Primary())
+                    } else if staged {
+                        Button("Check console") { ui.console("/") }.buttonStyle(Quiet())
+                    } else if reviewing {
+                        if !request.intent.direct {
+                            Button("Back") {
+                                reviewing = false
+                                error = ""
+                                confirmed = false
+                                pairConfirmed = false
+                            }.buttonStyle(Quiet())
+                        }
+                        Button(model.live ? (timed ? "Apply with rollback" : "Save and apply") : "Apply in demo") {
+                            Task { await apply() }
+                        }.buttonStyle(Primary(danger: request.intent == .remove))
+                            .disabled(model.writing || model.editRestriction(request.resource) != nil || (model.live && !timed && !confirmed)
+                                || (change?.linkedWarning != nil && !pairConfirmed))
+                    } else {
+                        Button("Review changes", systemImage: "arrow.right") {
+                            let issues = change?.errors() ?? []
+                            error = issues.joined(separator: "\n")
+                            if issues.isEmpty { reviewing = true } else { logFailure("Review", error) }
+                        }.buttonStyle(Primary()).keyboardShortcut(.return, modifiers: .command)
+                    }
+                }
+            }.padding(.horizontal, 22).padding(.vertical, 16)
+        } }.sheetFrame(730, height).sheetSurface()
             .alert("Discard your changes?", isPresented: $discarding) {
                 Button("Discard", role: .destructive) { close() }
                 Button("Keep editing", role: .cancel) {}
             } message: {
                 Text("What you entered will be lost.")
             }
-            .interactiveDismissDisabled(
-                busy || isPending || change != nil
-            )
+            .interactiveDismissDisabled(busy || isPending || change != nil)
             .task { if change == nil { await load() } }
             .task(id: started) {
                 guard let started else { return }
@@ -270,10 +258,7 @@ struct Editor: View {
             return
         }
         model.syncMigrationStatus()
-        guard !model.migrationPending else {
-            ui.sheet = .migration
-            return
-        }
+        guard !model.migrationPending else { ui.sheet = .migration; return }
         guard change.errors().isEmpty else {
             error = change.errors().joined(separator: "\n")
             logFailure("Validate before applying", error)

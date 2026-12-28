@@ -138,9 +138,7 @@ struct AccentPicker: View {
     }
     var presets: some View {
         ForEach(Accent.presets, id: \.hex) { preset in
-            Button {
-                hex = preset.hex
-            } label: {
+            Button { hex = preset.hex } label: {
                 Circle().fill(Color(platform: Accent.RGB(hex: preset.hex)!.tone()).gradient)
                     .frame(width: 20, height: 20).padding(3)
                     .overlay { if hex == preset.hex { Circle().strokeBorder(Color.ink, lineWidth: 2) } }

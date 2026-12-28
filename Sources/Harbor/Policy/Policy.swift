@@ -231,9 +231,7 @@ struct FormSchema: Sendable {
                 choices.append(Choice(id, JSONFields.text(item["value"]) ?? id))
             }
             // OPNsense lists typed values as choices, also an empty one. They are not a list to choose from.
-            if !Self.open.contains(field) {
-                options[field] = choices.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            }
+            if !Self.open.contains(field) { options[field] = choices.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
             values[field] = selected.sorted().joined(separator: ",")
         }
     }
@@ -308,10 +306,8 @@ struct FormSchema: Sendable {
             "max-src-conn-rates": "Counted over seconds", "overload": "Overload table",
             "adaptivestart": "Adaptive timeout start", "adaptiveend": "Adaptive timeout end",
             "set-prio-low": "Set priority for low delay", "tag": "Set tag", "tos": "TOS / DSCP",
-            "state-policy": "State policy", "intf": "Interface ID", "intf_description": "Interface",
-            "if": "Interface ID",
-            "if_descr": "Interface", "if_name": "Interface", "hwaddr": "Hardware address",
-            "macaddr": "Hardware address",
+            "state-policy": "State policy", "intf": "Interface ID", "intf_description": "Interface", "if": "Interface ID",
+            "if_descr": "Interface", "if_name": "Interface", "hwaddr": "Hardware address", "macaddr": "Hardware address",
             "mac_info": "Vendor", "src": "Source", "srcport": "Source port", "dst": "Destination",
             "dstport": "Destination port", "dir": "Direction", "protoname": "Protocol", "ttl_seconds": "TTL",
             "addr4": "IPv4 address", "addr6": "IPv6 address", "ipv4": "IPv4 address", "ipv6": "IPv6 address",
@@ -335,7 +331,6 @@ extension String {
     }
     /// First letter in upper case, the rest as it was.
     var sentence: String { prefix(1).uppercased() + dropFirst() }
-    var clean: String { trimmingCharacters(in: .whitespacesAndNewlines) }
     var csv: [String] { split(separator: ",").map { String($0).clean }.filter { !$0.isEmpty } }
     var numeric: Bool { !isEmpty && utf8.allSatisfy { (48...57).contains($0) } }
 }
@@ -560,8 +555,7 @@ struct Change: Sendable {
         if resource == .host && intent == .remove { list.append("OPNsense also deletes linked host aliases.") }
         if resource == .blocklist && intent != .remove && fields.isEnabled {
             list.append(
-                "This works for devices that use this firewall for DNS. If a website stops working, add it to “Never block”."
-            )
+                "This works for devices that use this firewall for DNS. If a website stops working, add it to “Never block”.")
         }
         if resource == .alias && !intent.creating && original["name"] != fields["name"] {
             list.append("Renaming this alias may update existing references across the firewall.")

@@ -8,8 +8,7 @@ import XCTest
 @MainActor final class PreviewTests: XCTestCase {
     func draw<V: View>(_ view: V, _ name: String, _ width: CGFloat, _ height: CGFloat, dark: Bool = false) throws {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless],
-            backing: .buffered,
+            contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless], backing: .buffered,
             defer: false)
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.isReleasedWhenClosed = false
@@ -27,7 +26,7 @@ import XCTest
         try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: url)
         window.close()
     }
-    func sheetHeight() -> CGFloat { min(716, max(510, (NSScreen.main?.visibleFrame.height ?? 810) - 115)) }
+    func sheetHeight() -> CGFloat {min(716,max(510,(NSScreen.main?.visibleFrame.height ?? 810)-115))}
     func testViews() async throws {
         guard ProcessInfo.processInfo.environment["HARBOR_PREVIEWS"] == "1" else {
             throw XCTSkip("Opt-in preview generation")
@@ -52,7 +51,7 @@ import XCTest
             let error = kind == .alias ? API.accessDenied(for: "firewall/alias/getItem") : nil
             access.permissions.record(APICheck(resource: kind, result: AccessResult(error, path: kind.section.path)))
         }
-        try draw(ConnectionSheet(model: access, draft: access.profile), "connected-settings", 545, 750, dark: true)
+        try draw(ConnectionSheet(model: access, draft: access.profile).environment(access).environment(ui), "connected-settings", 545, 1010, dark: true)
         try draw(APICheckPanel().environment(access), "api-access", 510, 700, dark: true)
         let fields = [
             SuggestedField(id: "description", label: "Description", current: "Office", proposed: "Allow office VPN to firewall"),
@@ -94,20 +93,40 @@ import XCTest
         migration.plan = Rehearsal.plan
         migration.demo = true
         migration.selectAttention()
-        for (screen, name, dark) in [
-            (MigrationFlow.Page.review, "migration", true), (.review, "migration-light", false),
-            (.backup, "protection", false),
-            (.staged, "staging", true), (.trial, "trial", false), (.retire, "switch", true),
-            (.done, "migrated", false),
+        for (screen,name,dark) in [
+            (MigrationFlow.Page.review,"migration",true),(.review,"migration-light",false),(.backup,"protection",false),
+            (.staged,"staging",true),(.trial,"trial",false),(.retire,"switch",true),(.done,"migrated",false)
         ] {
             migration.page = screen
             migration.seconds = 43
-            let sheet = MigrationScreen(flow: migration).environment(m).environment(ui)
-            try draw(sheet, name, 846, sheetHeight(), dark: dark)
+            let sheet = MigrationScreen(flow:migration).environment(m).environment(ui)
+            try draw(sheet,name,846,sheetHeight(),dark:dark)
         }
         try draw(MenuExtra(model: m, ui: ui).background(Color.page), "menu", 330, 440, dark: true)
         ui.go(.devices)
         try draw(page, "devices", 1000, 660)
+    }
+    func testFirewallViews() async throws {
+        guard ProcessInfo.processInfo.environment["HARBOR_PREVIEWS"] == "1" else {
+            throw XCTSkip("Opt-in preview generation")
+        }
+        _ = NSApplication.shared
+        // In memory, at addresses where nothing answers.
+        let list = [
+            Profile(address: "https://127.0.0.1:1", key: "k", secret: "s", pin: "AB", name: "Home"),
+            Profile(address: "https://127.0.0.1:2", key: "k", secret: "s", known: "office.lan"),
+        ]
+        let m = Monitor()
+        m.keyring = Keyring(read: { list }, write: { _ in })
+        await m.restore()
+        let ui = Workspace()
+        try draw(ConnectionCard().background(Color.page).environment(m).environment(ui), "firewalls-card", 300, 460, dark: true)
+        try draw(
+            ConnectionSheet(model: m, draft: m.profile).environment(m).environment(ui), "firewalls-settings", 545, 1010,
+            dark: true)
+        ui.adding = true
+        try draw(
+            ConnectionSheet(model: m, draft: Profile()).environment(m).environment(ui), "firewalls-add", 545, 700, dark: true)
     }
     func testAssistantViews() async throws {
         guard ProcessInfo.processInfo.environment["HARBOR_PREVIEWS"] == "1" else {
@@ -123,6 +142,14 @@ import XCTest
         let model = Monitor()
         let ui = Workspace()
         let assistant = Assistant()
+        // With a store, so the button for earlier conversations is drawn as well.
+        let chats = FileManager.default.temporaryDirectory.appending(path: "chats-" + UUID().uuidString)
+        let store = ChatStore("preview", in: chats)
+        assistant.open(store)
+        defer {
+            store.remember(nil)
+            try? FileManager.default.removeItem(at: chats)
+        }
         ui.section = .rules
         func panel(_ name: String, dark: Bool = true) throws {
             try draw(

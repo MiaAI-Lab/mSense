@@ -10,7 +10,8 @@ struct ChangeHistoryStore {
 
     init(_ address: String, in folder: URL = Self.root) {
         self.folder = folder
-        let hash = SHA256.hash(data: Data(address.lowercased().utf8)).map { String(format: "%02x", $0) }.joined()
+        let key = address.hasPrefix("https://") ? "https://" + Profile(address: address).id : address.lowercased()
+        let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         file = folder.appending(path: hash + ".json")
     }
 

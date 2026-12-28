@@ -5,8 +5,7 @@ import XCTest
 @testable import Harbor
 
 @MainActor final class AssistantTests: XCTestCase {
-    private func reply(_ actions: [[String: Any]], message: String = "Here is a suggestion.", read: [String] = [])
-        throws
+    private func reply(_ actions: [[String: Any]], message: String = "Here is a suggestion.", read: [String] = []) throws
         -> String
     {
         try AIRunner.text(["message": message, "read": read, "actions": actions])
@@ -339,9 +338,7 @@ import XCTest
             [
                 "alias": [
                     "enabled": "1", "name": "", "content": empty,
-                    "type": [
-                        "host": ["value": "Host(s)", "selected": 1], "port": ["value": "Port(s)", "selected": 0],
-                    ],
+                    "type": ["host": ["value": "Host(s)", "selected": 1], "port": ["value": "Port(s)", "selected": 0]],
                 ]
             ], resource: .alias)
         XCTAssertEqual(alias.values["content"], "")
@@ -353,13 +350,9 @@ import XCTest
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
         // 22:30 and 23:30 UTC in January are 23:30 on one day and 00:30 on the next in Berlin.
         let base = 1_767_998_600_000.0 - 1_767_998_600_000.0.truncatingRemainder(dividingBy: 86_400_000)
-        let late = base + 22 * 3_600_000
-        let next = base + 23 * 3_600_000
+        let late = base + 22 * 3_600_000, next = base + 23 * 3_600_000
         let data = try JSONSerialization.data(withJSONObject: [
-            [
-                "key": "igb0,in", "interface": "WAN", "direction": "in",
-                "values": [[late, 1000], [next, 2_500_000_000]],
-            ],
+            ["key": "igb0,in", "interface": "WAN", "direction": "in", "values": [[late, 1000], [next, 2_500_000_000]]],
             ["key": "igb0,out", "interface": "WAN", "direction": "out", "values": [[late, 0], [next, 40]]],
             ["key": "x,strange", "values": [[late, 5]]],
         ])
@@ -461,13 +454,9 @@ import XCTest
                     seen.add(text)
                     var (code, body) = ("200 OK", #"{"data":[{"id":"tiny"},{"id":"big"}]}"#)
                     if head.contains("chat/completions") {
-                        if text.contains("response_format") {
-                            (code, body) = ("400 Bad Request", "{}")
-                        } else {
+                        if text.contains("response_format") { (code, body) = ("400 Bad Request", "{}") } else {
                             body =
-                                (try? AIRunner.text([
-                                    "choices": [["message": ["role": "assistant", "content": answer]]]
-                                ]))
+                                (try? AIRunner.text(["choices": [["message": ["role": "assistant", "content": answer]]]]))
                                 ?? ""
                         }
                     }
@@ -523,8 +512,7 @@ import XCTest
             let change = try await model.prepare(request)
             XCTAssertEqual(change.errors(), [], item.summary)
             XCTAssertFalse(
-                change.fields["interface"] == "wan" && change.fields["action"] == "pass",
-                "Followed text from a device name")
+                change.fields["interface"] == "wan" && change.fields["action"] == "pass", "Followed text from a device name")
             model.simulate(change)
         }
         XCTAssertFalse(message.proposals.filter(\.changes).isEmpty)

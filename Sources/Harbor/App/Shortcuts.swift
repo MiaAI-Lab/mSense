@@ -24,8 +24,7 @@ struct QuickSearch: View {
         guard !query.clean.isEmpty else { return list }
         list = list.filter { $0.name.localizedCaseInsensitiveContains(query.clean) }
         for id in [
-            SectionID.rules, .devices, .interfaces, .gateways, .aliases, .leases, .dns, .blocklists, .nat, .outbound,
-            .services,
+            SectionID.rules, .devices, .interfaces, .gateways, .aliases, .leases, .dns, .blocklists, .nat, .outbound, .services,
             .tunnels, .logs,
         ] {
             if model.pageBlocked(id) { continue }
@@ -74,8 +73,7 @@ struct QuickSearch: View {
                         selected = max(0, (selected ?? 1) - 1)
                         return .handled
                     }
-                Button("Esc") { ui.palette = false }.keyboardShortcut(.cancelAction).buttonStyle(
-                    Quiet(small: true))
+                Button("Esc") { ui.palette = false }.keyboardShortcut(.cancelAction).buttonStyle(Quiet(small: true))
             }.padding(18)
             Divider()
             ScrollViewReader { proxy in
@@ -92,10 +90,7 @@ struct QuickSearch: View {
                                 choose(item)
                             } label: {
                                 HStack {
-                                    Image(
-                                        systemName: item.create
-                                            ? "plus" : item.ask.isEmpty ? item.section.icon : "bubble.left"
-                                    ).foregroundStyle(
+                                    Image(systemName: item.create ? "plus" : item.ask.isEmpty ? item.section.icon : "bubble.left").foregroundStyle(
                                         Color.accent
                                     ).frame(width: 24)
                                     Text(item.name).font(.ui(14, .medium)).lineLimit(1)
@@ -113,11 +108,9 @@ struct QuickSearch: View {
                     }.padding(10)
                 }.scrollIndicators(.never).onChange(of: selected) { if let selected { proxy.scrollTo(selected) } }
             }
-        }.frame(maxWidth: 620, maxHeight: 470).clipShape(.rect(cornerRadius: 28)).glazed(
-            .regular, in: .rect(cornerRadius: 28)
-        )
-        .shadow(color: .black.opacity(0.25), radius: 40, y: 18)
-        .accessibilityAddTraits(.isModal).onAppear { focus = true }.onChange(of: query) { selected = 0 }
+        }.frame(maxWidth: 620, maxHeight: 470).clipShape(.rect(cornerRadius: 28)).glazed(.regular, in: .rect(cornerRadius: 28))
+            .shadow(color: .black.opacity(0.25), radius: 40, y: 18)
+            .accessibilityAddTraits(.isModal).onAppear { focus = true }.onChange(of: query) { selected = 0 }
     }
 }
 struct Guide: View {
@@ -137,11 +130,9 @@ struct Guide: View {
             Text(
                 "Use the native dashboard for monitoring and day-to-day changes. Open Console for the complete OPNsense interface, including plugins, backups and legacy settings."
             )
-
             ForEach(
                 [
-                    ["Go anywhere", "⌘K"], ["Ask AI", "⌘J"], ["Jump to a page", "⌘1 – ⌘9"], ["New rule", "⌘N"],
-                    ["Filter a list", "⌘F"], ["Refresh", "⌘R"],
+                    ["Go anywhere", "⌘K"], ["Ask AI", "⌘J"], ["Jump to a page", "⌘1 – ⌘9"], ["New rule", "⌘N"], ["Filter a list", "⌘F"], ["Refresh", "⌘R"],
                     ["Settings", "⌘,"], ["Review changes", "⌘Return"],
                 ], id: \.self
             ) { pair in
@@ -151,7 +142,6 @@ struct Guide: View {
                 message:
                     "Changes to managed rules use timed confirmation on supported releases. Other operations may take effect immediately. Keep a current backup."
             )
-
             HStack {
                 Button("Rule migration") { ui.sheet = .migration }.buttonStyle(Quiet())
                 Spacer()

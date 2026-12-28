@@ -14,7 +14,6 @@ struct HarborSwitch: ToggleStyle {
         } label: {
             HStack(spacing: 9) {
                 if !compact { configuration.label }
-
                 ZStack(alignment: configuration.isOn ? .trailing : .leading) {
                     Capsule().fill(
                         configuration.isOn

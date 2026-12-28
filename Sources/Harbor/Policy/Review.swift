@@ -69,8 +69,8 @@ struct Review: View {
                         change.resource == .host
                             ? "Applying reloads Unbound, including other pending DNS edits."
                             : change.resource == .blocklist
-                                ? "Applying downloads the lists and updates Unbound. This can take a minute or two."
-                                : "Applying reloads the filter and may activate other pending changes. Keep an alternative way to reach the firewall."
+                            ? "Applying downloads the lists and updates Unbound. This can take a minute or two."
+                            : "Applying reloads the filter and may activate other pending changes. Keep an alternative way to reach the firewall."
                     ).smallText().fixedSize(horizontal: false, vertical: true)
                     if !timed {
                         Toggle("I understand this change applies immediately without timed rollback.", isOn: $confirmed)
@@ -94,7 +94,6 @@ struct Review: View {
                         }.eyebrow()
                         ForEach(change.displayKeys, id: \.self) { key in
                             Divider()
-
                             HStack(alignment: .top) {
                                 let state = change.resource == .forward && key == "disabled"
                                 Text(state ? "State" : FormSchema.title(key, in: change.resource))

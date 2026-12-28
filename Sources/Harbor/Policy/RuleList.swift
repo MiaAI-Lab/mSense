@@ -49,7 +49,6 @@ struct RuleTools: View {
                 Spacer(minLength: 0)
                 filters
             }
-
             VStack(alignment: .leading, spacing: 8) {
                 tabs()
                 filters
@@ -80,9 +79,8 @@ struct RuleTools: View {
                 Label(
                     filtering
                         ? [ui.interface, ui.decision.capitalized].filter { !$0.isEmpty }.joined(separator: " · ")
-                        : "Filter", systemImage: "line.3.horizontal.decrease"
-                )
-                .labelStyle(FilterLabel(iconOnly: false, active: filtering))
+                        : "Filter", systemImage: "line.3.horizontal.decrease")
+                    .labelStyle(FilterLabel(iconOnly: false, active: filtering))
             }.menuGlass(round: false).fixedSize()
                 .accessibilityLabel("Filter").help("Filter by network or action")
             if filtering || !ui.query.isEmpty {
@@ -93,12 +91,10 @@ struct RuleTools: View {
                 }.labelStyle(.iconOnly).roundGlass().controlSize(.large)
                     .help("Clear filters")
             }
-            if model.migrationPending || model.hasRecovery || !offersMigration {
-                Button(
-                    model.migrationPending ? "Resume migration" : model.hasRecovery ? "Recovery" : "Migrate",
-                    systemImage: "arrow.left.arrow.right"
-                ) { ui.sheet = .migration }.buttonStyle(Quiet()).fixedSize().help("Bring older rules into mSense")
-            }
+            if (model.migrationPending || model.hasRecovery || !offersMigration) { Button(
+                model.migrationPending ? "Resume migration" : model.hasRecovery ? "Recovery" : "Migrate",
+                systemImage: "arrow.left.arrow.right"
+            ) { ui.sheet = .migration }.buttonStyle(Quiet()).fixedSize().help("Bring older rules into mSense") }
         }
     }
     static func matches(_ row: Row, group: String) -> Bool {
@@ -117,11 +113,7 @@ struct FilterLabel: LabelStyle {
         if iconOnly {
             configuration.icon.foregroundStyle(active ? Color.accent : Color.ink)
         } else {
-            Label {
-                configuration.title
-            } icon: {
-                configuration.icon
-            }
+            Label { configuration.title } icon: { configuration.icon }
         }
     }
 }
@@ -146,32 +138,24 @@ struct RuleList: View {
         VStack(spacing: 14) {
             if model.migrationPending {
                 Adaptive {
-                    Notice(
-                        message:
-                            "Migration in progress. Finish or recover it before editing. Staged copies may appear alongside your originals.",
-                        icon: "clock.arrow.circlepath", tint: .amber)
-                    Button("Resume") { ui.sheet = .migration }.buttonStyle(Quiet())
+                    Notice(message:"Migration in progress. Finish or recover it before editing. Staged copies may appear alongside your originals.",icon:"clock.arrow.circlepath",tint:.amber)
+                    Button("Resume"){ui.sheet = .migration}.buttonStyle(Quiet())
                 }
-            } else if all.contains(where: { $0.origin == .legacy || $0.origin == .linked })
-                && ui.ruleFilter != "Automatic"
-            {
+            } else if all.contains(where: { $0.origin == .legacy || $0.origin == .linked }) && ui.ruleFilter != "Automatic" {
                 Adaptive {
                     HStack(spacing: 12) {
-                        IconBox(name: "rectangle.on.rectangle", tint: .ice, size: 32)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(
-                                ui.ruleFilter == "All"
-                                    ? "Rules in the order they run" : "Bring saved rules into mSense"
-                            ).fontWeight(
-                                .semibold)
-                            Text(
-                                ui.ruleFilter == "All"
-                                    ? "This feed can omit saved legacy entries. See Legacy for their inventory."
-                                    : "Review the full set, including disabled rules. Migration starts with a read-only check."
-                            ).smallText()
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
+                    IconBox(name: "rectangle.on.rectangle", tint: .ice, size: 32)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(ui.ruleFilter == "All" ? "Rules in the order they run" : "Bring saved rules into mSense").fontWeight(
+                            .semibold)
+                        Text(
+                            ui.ruleFilter == "All"
+                                ? "This feed can omit saved legacy entries. See Legacy for their inventory."
+                                : "Review the full set, including disabled rules. Migration starts with a read-only check."
+                        ).smallText()
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
                     }
                     Button("Review migration") { ui.sheet = .migration }.buttonStyle(Quiet())
                 }.panel(14)
@@ -191,7 +175,7 @@ struct RuleList: View {
                     }
                 }
                 ForEach(list.indices, id: \.self) { i in
-                    if i > 0 { Divider().padding(.leading, rowText + 60).padding(.trailing, 16) }
+                    if i > 0 { Divider().padding(.leading, 62).padding(.trailing, 16) }
                     PolicyRow(row: list[i])
                 }
             }.padding(.vertical, 6).panel(0)
@@ -241,22 +225,17 @@ struct PolicyRow: View {
     var body: some View {
         RowHover(selected: selected) {
             VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: 10) {
-                    control.frame(width: 50)
-                        .disabled(managed && !model.migrationPending && (model.editRestriction(.rule) != nil || model.writing))
+                HStack(spacing: 12) {
                     Button {
                         if managed && model.editRestriction(.rule) == nil { edit(.edit) } else { ui.inspect(.rules, row) }
                     } label: {
                         label
                     }.buttonStyle(.plain).help(tooltip)
-
-                    Menu {
-                        menu
-                    } label: {
-                        Image(systemName: "ellipsis").frame(width: 22, height: 24)
-                    }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 24)
-                    .help("Rule actions")
+                    control.frame(width: 62, alignment: .center)
+                        .disabled(managed && !model.migrationPending && (model.editRestriction(.rule) != nil || model.writing))
+                    Menu { menu } label: { Image(systemName: "ellipsis").frame(width: 22, height: 24) }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 24)
+                        .help("Rule actions")
                 }
             }
         }.contextMenu { menu }
@@ -355,7 +334,7 @@ struct RuleMenu: View {
             Button("Duplicate", systemImage: "plus.square.on.square") { edit(.duplicate) }
             }.disabled(model.editRestriction(.rule) != nil)
         } else if row.origin == .legacy {
-            Button("Review migration", systemImage: "arrow.left.arrow.right.square") { ui.reviewMigration(row) }
+            Button("Review migration",systemImage:"arrow.left.arrow.right.square"){ui.reviewMigration(row)}
             if row.flag("harbor_export") {
                 Button("Copy to native draft", systemImage: "doc.on.doc") { ui.edit(EditRequest(legacySource: row)) }.disabled(model.editRestriction(.rule) != nil)
             }
@@ -363,8 +342,8 @@ struct RuleMenu: View {
                 ui.openLegacyRule(row, interfaces: model.rows[.interfaces] ?? [])
             }
         } else if row.origin == .linked {
-            Button("Review NAT reference", systemImage: "link") { ui.reviewMigration(row) }
-            Button("Port forwards", systemImage: "arrow.triangle.turn.up.right.diamond") { ui.go(.nat) }
+            Button("Review NAT reference",systemImage:"link"){ui.reviewMigration(row)}
+            Button("Port forwards",systemImage:"arrow.triangle.turn.up.right.diamond"){ui.go(.nat)}
         }
         if ui.inspected == nil {
             Button("Inspect rule", systemImage: "info.circle") { ui.inspect(.rules, row) }

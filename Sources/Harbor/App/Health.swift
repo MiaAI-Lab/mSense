@@ -51,10 +51,8 @@ struct Health: Equatable {
         }
         return Health(
             level: .good, headline: "Your network is online",
-            detail: gateways.count == 1
-                ? "The gateway is responding."
-                : gateways.count == 2
-                    ? "Both gateways are responding." : "All \(gateways.count) gateways are responding.")
+            detail: gateways.count == 1 ? "The gateway is responding."
+                : gateways.count == 2 ? "Both gateways are responding." : "All \(gateways.count) gateways are responding.")
     }
 }
 
@@ -62,8 +60,7 @@ extension Monitor {
     var health: Health {
         if updating {
             return Health(
-                level: .waiting,
-                headline: run?.phase == .restarting ? "Your firewall is restarting" : "Updating your firewall",
+                level: .waiting, headline: run?.phase == .restarting ? "Your firewall is restarting" : "Updating your firewall",
                 detail: "Readings continue when it’s done.")
         }
         return .assess(

@@ -16,11 +16,9 @@ struct MainContent: View {
     }
     @ViewBuilder private var standard: some View {
         if id.filterable {
-            page.searchable(
-                text: Bindable(ui).query, placement: Self.searchPlace, prompt: "Filter " + id.rawValue.midSentence
-            )
-            .searchFocused($searching)
-            .onChange(of: ui.findRequest) { searching = true }
+            page.searchable(text: Bindable(ui).query, placement: Self.searchPlace, prompt: "Filter " + id.rawValue.midSentence)
+                .searchFocused($searching)
+                .onChange(of: ui.findRequest) { searching = true }
         } else {
             page
         }
@@ -34,7 +32,7 @@ private struct Page: View {
     @Environment(Monitor.self) var model
     @Environment(Workspace.self) var ui
     let id: SectionID
-    var gutter: CGFloat { 24 }
+    var gutter: CGFloat { 24}
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -101,7 +99,7 @@ struct LoadingRows: View {
                     Spacer()
                     Text("Status").smallText()
                 }.padding(14)
-                if i < 5 { Divider().padding(.leading, rowText).padding(.trailing, 16) }
+                if i < 5 { Divider().padding(.leading, 62).padding(.trailing, 16) }
             }
         }.redacted(reason: .placeholder).panel(0)
             .accessibilityElement(children: .ignore).accessibilityLabel("Loading")

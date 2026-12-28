@@ -8,15 +8,13 @@ struct PolicyClient: Sendable {
     let filterStats: @Sendable () async throws -> Data
     init(send: @escaping Transport) {
         self.send = send
-        self.filterStats = { try await send("firewall/filter/searchRule?show_all=1", nil) }
+        self.filterStats = {try await send("firewall/filter/searchRule?show_all=1",nil)}
     }
     init(api: API) {
         filterStats = {
-            try await api.request(
-                "firewall/filter/searchRule",
-                query: [
-                    .init(name: "rowCount", value: "-1"), .init(name: "show_all", value: "1"),
-                ])
+            try await api.request("firewall/filter/searchRule",query:[
+                .init(name:"rowCount",value:"-1"),.init(name:"show_all",value:"1")
+            ])
         }
         send = { path, body in
             let query: [URLQueryItem] =
@@ -91,14 +89,9 @@ struct PolicyClient: Sendable {
     /// For rules mSense proposes itself: every choice must exist, or nothing is proposed.
     static func checkSeed(_ request: EditRequest, _ schema: FormSchema) throws {
         guard request.exact else { return }
-        for key in [
-            "interface", "action", "protocol", "ipprotocol", "direction", "source_net", "destination_net", "target",
-        ] {
-            guard let seed = request.seed[key], schema.options[key] != nil, schema.key(key, matching: seed) == nil
-            else { continue }
-            throw Problem(
-                "OPNsense doesn’t offer “\(seed)” for \(FormSchema.title(key).lowercased()) yet. Refresh and try again, or add this rule in the console."
-            )
+        for key in ["interface", "action", "protocol", "ipprotocol", "direction", "source_net", "destination_net", "target"] {
+            guard let seed = request.seed[key], schema.options[key] != nil, schema.key(key, matching: seed) == nil else { continue }
+            throw Problem("OPNsense doesn’t offer “\(seed)” for \(FormSchema.title(key).lowercased()) yet. Refresh and try again, or add this rule in the console.")
         }
     }
     static func makeChange(_ request: EditRequest, schema: FormSchema, original: Row) throws -> Change {
@@ -151,10 +144,12 @@ struct PolicyClient: Sendable {
         }
     }
 
-    static func usesTimer(resource: Resource, version: String, apiVersion: APIVersion = .automatic) -> Bool {
+    static func usesTimer(
+        resource: Resource, version: String, apiVersion: APIVersion = .automatic, detected: OPNsenseVersion? = nil
+    ) -> Bool {
         guard resource == .rule else { return false }
         if let explicit = apiVersion.supportsSavepoint { return explicit }
-        return OPNsenseVersion(parsing: version)?.supportsSavepoint ?? false
+        return (OPNsenseVersion(parsing: version) ?? detected)?.supportsSavepoint ?? false
     }
 
     static func validRevision(_ revision: String) -> Bool {
@@ -162,7 +157,7 @@ struct PolicyClient: Sendable {
         return pieces.count <= 2 && (1...20).contains(pieces[0].utf8.count) && pieces.allSatisfy(\.numeric)
             && (pieces.count == 1 || pieces[1].utf8.count <= 10)
     }
-    func checkpoint(minimumRetention: Int = 2) async throws -> String {
+    func checkpoint(minimumRetention:Int = 2) async throws -> String {
         let answer = try await post("firewall/filter/savepoint")
         guard Self.status(answer) == "ok", let id = JSONFields.text(answer["revision"]), Self.validRevision(id),
             let retention = Int(JSONFields.text(answer["retention"]) ?? ""), retention >= minimumRetention
@@ -270,8 +265,7 @@ struct PolicyClient: Sendable {
         let differences = differingKeys(change, expected: keys, current: current)
         guard differences.isEmpty else {
             throw Problem(
-                "Saved values differ for " + differences.sorted().map { FormSchema.title($0) }.joined(separator: ", ")
-                    + ".")
+                "Saved values differ for " + differences.sorted().map { FormSchema.title($0) }.joined(separator: ", ") + ".")
         }
     }
 

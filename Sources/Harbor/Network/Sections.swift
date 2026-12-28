@@ -96,6 +96,9 @@ enum SectionID: String, CaseIterable, Identifiable, Sendable, Codable {
 }
 
 typealias Object = [String: Any]
+extension String {
+    var clean: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}
 extension Dictionary where Key == String, Value == String {
     func firstValue(_ keys: String..., fallback: String = "") -> String {
         for key in keys { if let v = self[key], !v.isEmpty { return v } }

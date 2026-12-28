@@ -163,8 +163,7 @@ struct AIMessage: Identifiable, Codable {
                 extra = wanted
                 stage =
                     wanted.contains("logs")
-                    ? "Reading the live log…"
-                    : wanted.contains("traffic") ? "Reading traffic history…" : "Reading DHCP leases…"
+                    ? "Reading the live log…" : wanted.contains("traffic") ? "Reading traffic history…" : "Reading DHCP leases…"
                 if wanted.contains("traffic") { usage = try? await model.usage() }
                 await model.gather(wanted.compactMap(AIContext.section))
                 try Task.checkCancellation()
@@ -177,11 +176,8 @@ struct AIMessage: Identifiable, Codable {
                 do {
                     var proposal = try Proposal.make(action, refs: refs, model: model)
                     if case .change(let request) = proposal.step, request.resource == .blocklist,
-                        let form = forms[.blocklist], let lists = request.seed["type"],
-                        let known = try? form.fit(lists, for: "type")
-                    {
-                        proposal.names["type"] = form.label("type", known)
-                    }
+                        let form = forms[.blocklist], let lists = request.seed["type"], let known = try? form.fit(lists, for: "type")
+                    { proposal.names["type"] = form.label("type", known) }
                     message.proposals.append(proposal)
                 } catch let match as Proposal.AlreadySatisfied {
                     if !satisfied.contains(match.message) { satisfied.append(match.message) }
@@ -203,8 +199,7 @@ struct AIMessage: Identifiable, Codable {
     /// The interface that faces the internet, or the busiest one if none is called WAN.
     static func internet(_ usage: Usage?, _ model: Monitor) -> [DayUsage] {
         let days = usage?.days ?? []
-        let wan =
-            (model.rows[.interfaces] ?? []).first { $0["identifier"] == "wan" }?.firstValue("description") ?? "WAN"
+        let wan = (model.rows[.interfaces] ?? []).first { $0["identifier"] == "wan" }?.firstValue("description") ?? "WAN"
         let name =
             days.first { $0.interface.lowercased() == wan.lowercased() }?.interface
             ?? days.max { $0.received < $1.received }?.interface
@@ -260,8 +255,7 @@ extension Proposal {
     var title: String {
         switch step {
         case .change(let request):
-            let name =
-                request.intent == .add ? request.resource.title(request.seed) : request.resource.title(request.row)
+            let name = request.intent == .add ? request.resource.title(request.seed) : request.resource.title(request.row)
             return name.isEmpty || name == "—" ? request.resource.rawValue.sentence : name
         case .service(let row, _): return row.firstValue("description", "name")
         case .page(let id): return id.rawValue
@@ -309,11 +303,7 @@ extension Proposal {
             var text = raw.csv.map { $0 == "any" ? "Any" : $0 == "(self)" ? "This firewall" : ends[$0] ?? $0 }
                 .joined(separator: ", ")
             if FormSchema.booleans.contains(key) { text = request.seed.flag(key) ? "On" : "Off" }
-            if let name = self.names[key] {
-                text = name
-            } else if key == "action" || key == "type" {
-                text = raw.capitalized
-            }
+            if let name = self.names[key] { text = name } else if key == "action" || key == "type" { text = raw.capitalized }
             if key == "direction" { text = ["in": "Inbound", "out": "Outbound", "any": "Both"][raw] ?? raw }
             if key == "ipprotocol" { text = ["inet": "IPv4", "inet6": "IPv6", "inet46": "IPv4 + IPv6"][raw] ?? raw }
             return (FormSchema.title(key, in: request.resource), text.isEmpty ? "None" : text)
@@ -350,13 +340,16 @@ extension Proposal {
         guard found.count == 1, let row = found.first, !row.isEnabled else { return nil }
         return row
     }
-    @MainActor func open(_ ui: Workspace) {
+    /// `covering` means that the conversation hides the pages, so it has to make way for one.
+    @MainActor func open(_ ui: Workspace, covering: Bool = false) {
         switch step {
         case .change(var request):
             if request.proposed == nil { request.proposed = reason }
             ui.edit(request)
         case .service(let row, let action): ui.sheet = .service(row, action, ai: true)
-        case .page(let id): ui.go(id)
+        case .page(let id):
+            if covering { ui.assistant = false }
+            ui.go(id)
         case .updates: ui.sheet = .firmware
         case .vpn: ui.sheet = .vpn(.create)
         }

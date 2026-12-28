@@ -37,17 +37,21 @@ struct Sample: Identifiable {
 
 @MainActor @Observable final class Monitor {
     var profile = Profile()
-    private var savedConnection = false
 
     func enforceReadOnly() {
         guard live, !profile.readOnly else { return }
         profile.readOnly = true
         notice = "OPNsense denied configuration writes. Read-only mode is on for this connection."
-        guard savedConnection else { return }
-        do { try profile.save() } catch {
+        guard firewalls.contains(where: { $0.id == profile.id }) else { return }
+        do { try keep(profile) } catch {
             notice += " Couldn’t save this setting to the Keychain. Enable it again when reconnecting."
         }
     }
+    /// Every saved firewall, sorted by name. One of them is open.
+    private(set) var firewalls: [Profile] = []
+    @ObservationIgnored var keyring = Keyring()
+    /// What was changed on the firewalls that are not open.
+    @ObservationIgnored private var histories: [Profile.ID: [HistoryEntry]] = [:]
     var live = false
     var permissions = Permissions()
     @ObservationIgnored private var permissionTask: Task<Void, Never>?
@@ -79,6 +83,7 @@ struct Sample: Identifiable {
     @ObservationIgnored private var savedProfile: Profile?
     func tryDemo() {
         guard live, !busy, !writing else { return }
+        if historyRoot == nil { histories[profile.id] = history }
         savedProfile = profile
         previewMode = true
         loadDemo()
@@ -87,14 +92,8 @@ struct Sample: Identifiable {
         guard let p = savedProfile, previewMode, !busy, !writing else { return }
         previewMode = false
         savedProfile = nil
-        generation = UUID()
-        profile = p
-        clearReadings()
-        live = true
-        openHistory()
-        notice = ""
-        await refresh()
-        startPermissions()
+        enter(p)
+        await settleIn()
     }
     /// A full reading is under way.
     var busy = false
@@ -115,13 +114,10 @@ struct Sample: Identifiable {
         guard let legacyInventory, !legacyInventory.isEmpty else { return feed }
         if let kept, kept.rules == rows.version(.rules), kept.legacy == legacyVersion { return kept.list }
         let active = Dictionary(grouping: feed.filter { $0.legacyIndex != nil }, by: { $0.legacyIndex! })
-        let list =
-            feed.filter { $0.origin != .legacy && $0.origin != .linked }
+        let list = feed.filter { $0.origin != .legacy && $0.origin != .linked }
             + legacyInventory.enumerated().map { index, record in
                 var item = record.merging(["legacy": "1", "harbor_export": "1"]) { _, value in value }
-                if let match = active[index]?.first(where: {
-                    $0["description"] == record["description"] && $0["action"] == record["action"]
-                }), item.isEnabled {
+                if let match = active[index]?.first(where: { $0["description"] == record["description"] && $0["action"] == record["action"] }), item.isEnabled {
                     for key in ["associated-rule-id", "floating", "sort_order"] { item[key] = match[key] }
                 }
                 return item
@@ -139,6 +135,12 @@ struct Sample: Identifiable {
     var samples = Demo.samples()
     var selected = "igb0"
     var firmware = "26.1 · Demo"
+    func usesTimer(for resource: Resource) -> Bool {
+        if !live { return resource == .rule }
+        return PolicyClient.usesTimer(
+            resource: resource, version: firmware, apiVersion: profile.apiVersion,
+            detected: APICompatibilityCache.shared.version(for: profile.address))
+    }
     private(set) var history: [HistoryEntry] = []
     var writing = false { didSet { if oldValue && !writing { wrote = Date() } } }
     /// Readings that began before the last change are out of date.
@@ -147,20 +149,13 @@ struct Sample: Identifiable {
     var migrationPending = false
     var hasRecovery = false
     func syncMigrationStatus() {
-        guard live else {
-            migrationPending = false
-            hasRecovery = false
-            return
-        }
+        guard live else {migrationPending = false;hasRecovery = false;return}
         do {
-            let record = try JournalStore(profile: profile).read()
+            let record = try JournalStore(profile:profile).read()
             if hasRecovery != (record != nil) { hasRecovery = record != nil }
             let waiting = record != nil && record?.phase != .complete
             if migrationPending != waiting { migrationPending = waiting }
-        } catch {
-            migrationPending = true
-            hasRecovery = true
-        }
+        } catch {migrationPending = true;hasRecovery = true}
     }
     var notice = ""
     var lastRead: [SectionID: Date] = [:]
@@ -171,11 +166,13 @@ struct Sample: Identifiable {
     @ObservationIgnored private var previousByInterface: [String: (Date, Double, Double)] = [:]
     var managed: [Row] { (rows[.rules] ?? []).filter { $0.origin == .managed } }
     var address: String { live ? profile.address : "Demo firewall" }
-    var applianceName: String { rows[.system]?.first?.firstValue("name", fallback: "OPNsense") ?? "OPNsense" }
+    var applianceName: String {
+        if live, let name = profile.name, !name.isEmpty { return name }
+        return reportedName ?? (live ? profile.known : nil) ?? "OPNsense"
+    }
+    private var reportedName: String? { (rows[.system]?.first?.firstValue("name").clean).flatMap { $0.isEmpty ? nil : $0 } }
     var issuesByName: [SectionID] { SectionID.network.filter { issues[$0] != nil } }
-    @ObservationIgnored private var names: (version: Int, names: [String: String], ends: [String: String]) = (
-        -1, [:], [:]
-    )
+    @ObservationIgnored private var names: (version: Int, names: [String: String], ends: [String: String]) = (-1, [:], [:])
     /// Interface names by identifier and device, and the names of the networks and addresses behind them.
     var faces: (names: [String: String], ends: [String: String]) {
         let list = rows[.interfaces] ?? []
@@ -257,8 +254,9 @@ struct Sample: Identifiable {
     }
     func restore() async {
         do {
-            if let p = try Profile.read() {
-                savedConnection = true
+            let list = try keyring.read()
+            sort(list)
+            if let p = list.first {
                 profile = p
                 clearReadings()
                 live = true
@@ -268,18 +266,95 @@ struct Sample: Identifiable {
             }
         } catch { self.error = error.localizedDescription }
     }
-    func disconnect() {
-        let oldAddress = profile.address
-        do { try Profile.forget() } catch {
+    private func sort(_ list: [Profile]) {
+        firewalls = list.sorted {
+            let order = $0.title.localizedStandardCompare($1.title)
+            return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+        }
+    }
+    /// Saves one firewall as the open one, in place of an earlier entry if its address changed.
+    private func keep(_ open: Profile, replacing old: Profile.ID? = nil) throws {
+        let list = [open] + (try keyring.read()).filter { $0.id != open.id && $0.id != old }
+        try keyring.write(list)
+        sort(list)
+    }
+    /// A change or an update has to finish on the firewall it was started on.
+    var canSwitch: Bool { !writing && !updating && !previewMode }
+    /// The name for a menu, with the address when two have the same one.
+    func label(_ item: Profile) -> String {
+        firewalls.contains { $0.id != item.id && $0.title == item.title } ? item.title + " (\(item.id))" : item.title
+    }
+    /// Opens another saved firewall. Like at launch, it opens also when it can't be reached right now.
+    func open(_ id: Profile.ID) async {
+        guard canSwitch, live, id != profile.id, let next = firewalls.first(where: { $0.id == id }) else { return }
+        do { try keep(next) } catch {
             self.error = error.localizedDescription
             return
         }
-        APICompatibilityCache.shared.reset(for: oldAddress)
-        loadDemo()
-        if let historyRoot {
-            do { try ChangeHistoryStore(oldAddress, in: historyRoot).erase() }
-            catch { self.error = "Couldn’t remove saved change history. " + error.localizedDescription }
-        }
+        enter(next)
+        await settleIn()
+    }
+    /// Everything on screen belongs to one firewall, so all of it goes at once.
+    private func enter(_ next: Profile) {
+        if live && historyRoot == nil { histories[profile.id] = history }
+        clearReadings()
+        profile = next
+        live = true
+        openHistory()
+        if historyRoot == nil { history = histories[next.id] ?? [] }
+        notice = ""
+        error = ""
+        observed = ""
+        syncMigrationStatus()
+    }
+    private func settleIn() async {
+        let id = profile.id
+        // A reading of the firewall before ends by itself, its connection is closed.
+        while busy { try? await Task.sleep(for: .milliseconds(50)) }
+        if profile.id == id { await refresh() }
+        if profile.id == id { startPermissions() }
+    }
+    func rename(_ id: Profile.ID, _ name: String) {
+        let name = String(name.clean.prefix(60))
+        change(id) { $0.name = name.isEmpty ? nil : name }
+    }
+    private func change(_ id: Profile.ID, _ edit: (inout Profile) -> Void) {
+        do {
+            var list = try keyring.read()
+            guard let i = list.firstIndex(where: { $0.id == id }) else { return }
+            edit(&list[i])
+            try keyring.write(list)
+            sort(list)
+            if live && profile.id == id { edit(&profile) }
+        } catch { self.error = error.localizedDescription }
+    }
+    /// Remembers what the firewall calls itself.
+    private func learn() {
+        guard live, let found = reportedName, found != profile.known else { return }
+        change(profile.id) { $0.known = found }
+    }
+    /// Forgets one firewall and what mSense kept about it. Another one opens if there is one.
+    func forget(_ id: Profile.ID) async {
+        guard canSwitch, let item = firewalls.first(where: { $0.id == id }) else { return }
+        do {
+            let list = try keyring.read().filter { $0.id != id }
+            try keyring.write(list)
+            sort(list)
+            histories[id] = nil
+            ChatStore(item.address).erase()
+            defer {
+                if let historyRoot {
+                    do { try ChangeHistoryStore(item.address, in: historyRoot).erase() }
+                    catch { self.error = "Couldn’t remove saved change history. " + error.localizedDescription }
+                }
+            }
+            UserDefaults.standard.removeObject(forKey: Self.lastCheck(id))
+            guard live, id == profile.id else { return }
+            guard let next = list.first else { return loadDemo() }
+            enter(next)
+            histories[id] = nil
+            await settleIn()
+        } catch { self.error = error.localizedDescription }
     }
     private func loadDemo() {
         resetPermissions()
@@ -294,6 +369,7 @@ struct Sample: Identifiable {
         updating = false
         updateIssue = ""
         vpn = .demo
+        vpnIssue = ""
         carrying = 4
         resetGraph()
         samples = Demo.samples()
@@ -323,6 +399,7 @@ struct Sample: Identifiable {
         updating = false
         updateIssue = ""
         vpn = nil
+        vpnIssue = ""
         selected = ""
         carrying = 0
         resetGraph()
@@ -333,14 +410,14 @@ struct Sample: Identifiable {
     /// One connection for all readings. Opening a secure connection costs far more than the reading itself.
     @ObservationIgnored private var link: API?
     func reader() -> API {
-        if let link, link.profile == profile { return link }
+        if let link, link.profile.login == profile.login { return link }
         dropLink()
         let fresh = API(profile)
         link = fresh
         return fresh
     }
     private func dropLink() {
-        link?.session.invalidateAndCancel()
+        link?.close()
         link = nil
     }
     @ObservationIgnored private var pending: [SectionID: Int] = [:]
@@ -379,8 +456,7 @@ struct Sample: Identifiable {
                         if id == .rules && inventory {
                             async let saved = try? api.legacyRules()
                             let feed = try await api.fetch(id)
-                            return SectionResult(
-                                section: id, value: .success(feed), legacy: await saved, inventory: true)
+                            return SectionResult(section: id, value: .success(feed), legacy: await saved, inventory: true)
                         }
                         return SectionResult(section: id, value: .success(try await api.fetch(id)))
                     } catch { return SectionResult(section: id, value: .failure(error)) }
@@ -436,12 +512,13 @@ struct Sample: Identifiable {
         observed = fingerprint
         error = "Certificate untrusted or changed. Verify the SHA-256 fingerprint independently before trusting it."
     }
-    func refresh(connecting draft: Profile? = nil, only: [SectionID]? = nil) async {
+    /// `adding` keeps the open firewall in the list. Otherwise the draft takes its place.
+    func refresh(connecting draft: Profile? = nil, adding: Bool = false, only: [SectionID]? = nil) async {
         guard !busy, !writing, !previewMode, live || draft != nil else { return }
         busy = true
         defer { busy = false }
         if let draft {
-            await connect(draft)
+            await connect(draft, adding: adding)
             return
         }
         var sections =
@@ -458,7 +535,10 @@ struct Sample: Identifiable {
                 sections: sections, problems: failures, denied: denied,
                 version: profile.apiVersion.hintVersion ?? APICompatibilityCache.shared.version(for: profile.address))
         }
-        if only == nil { syncMigrationStatus() }
+        if only == nil {
+            syncMigrationStatus()
+            learn()
+        }
     }
     nonisolated static func connectionFailure(
         sections: [SectionID], problems: [SectionID: String], denied: [SectionID], version: OPNsenseVersion? = nil
@@ -477,7 +557,8 @@ struct Sample: Identifiable {
         return problems[.gateways] ?? problems.values.first ?? "Could not connect."
     }
     /// Reads from a new firewall first, and only replaces the current connection once that worked.
-    private func connect(_ draft: Profile) async {
+    private func connect(_ draft: Profile, adding: Bool) async {
+        var draft = draft
         let token = generation
         let started = Date()
         error = ""
@@ -529,15 +610,16 @@ struct Sample: Identifiable {
             error = OPNsenseVersion.unsupportedMessage
             return
         }
-        do { try draft.save() } catch {
+        let old = live && !adding && profile.id != draft.id ? profile : nil
+        // A new login for a firewall that is known keeps its name.
+        if let same = firewalls.first(where: { $0.id == draft.id }) { (draft.name, draft.known) = (same.name, same.known) } else {
+            (draft.name, draft.known) = (nil, nil)
+        }
+        do { try keep(draft, replacing: old?.id) } catch {
             self.error = error.localizedDescription
             return
         }
-        clearReadings()
-        let switching = !live || profile.address.lowercased() != draft.address.lowercased()
-        savedConnection = true
-        profile = draft
-        notice = ""
+        enter(draft)
         rows.replace(data)
         legacyInventory = saved
         for id in data.keys { lastRead[id] = started }
@@ -545,14 +627,13 @@ struct Sample: Identifiable {
         issues = problems
         unread = problems
         live = true
-        if switching { openHistory() }
         updated = Date()
         record(started)
-        syncMigrationStatus()
         for (id, result) in results {
             if case .failure(let problem) = result { permissions.record(id, error: problem) }
             else { permissions.record(id, error: nil) }
         }
+        learn()
         Task { await readUpdate() }
         startPermissions()
     }
@@ -574,16 +655,16 @@ struct Sample: Identifiable {
             let client = PolicyClient(api: self.reader())
             for resource in Resource.allCases {
                 guard let check = try? await APICheck.read(resource, from: client),
-                      self.generation == token, self.profile == account, !Task.isCancelled else { return }
+                      self.generation == token, self.profile.login == account.login, !Task.isCancelled else { return }
                 self.permissions.record(check)
             }
             // Reuse regular list reads and provider fallbacks. Limit concurrency on small appliances.
             let sections = SectionID.network.filter { manual || self.permissions.pages[$0] == nil }
             for index in stride(from: 0, to: sections.count, by: 2) {
-                guard self.generation == token, self.profile == account, !Task.isCancelled, !self.writing else { return }
+                guard self.generation == token, self.profile.login == account.login, !Task.isCancelled, !self.writing else { return }
                 guard await self.pull(Array(sections.dropFirst(index).prefix(2))) != nil else { return }
             }
-            guard self.generation == token, self.profile == account, !self.writing, !Task.isCancelled else { return }
+            guard self.generation == token, self.profile.login == account.login, !self.writing, !Task.isCancelled else { return }
             await self.readVPN()
             guard self.generation == token, !Task.isCancelled else { return }
             if manual { await self.readUpdate() }

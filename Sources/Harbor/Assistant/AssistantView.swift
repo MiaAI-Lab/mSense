@@ -28,8 +28,7 @@ struct ShieldTiles: View {
         // Clockwise from the top left.
         let parts: [(AppMark.Tile, Color, CGFloat, CGFloat)] = [
             (AppMark.Tile(), Self.bright, -1, -1), (AppMark.Tile(right: true), Self.silver, 1, -1),
-            (AppMark.Tile(right: true, lower: true), Self.orange, 1, 1),
-            (AppMark.Tile(lower: true), Self.silver, -1, 1),
+            (AppMark.Tile(right: true, lower: true), Self.orange, 1, 1), (AppMark.Tile(lower: true), Self.silver, -1, 1),
         ]
         return ZStack {
             ForEach(parts.indices, id: \.self) { i in
@@ -83,14 +82,20 @@ struct AIButton: View {
 
 /// The side column shows the details of a record, or the assistant.
 struct SideColumn: View {
+    var body: some View {
+        SideContent().oledBackdrop()
+            .inspectorColumnWidth(min: 290, ideal: 330, max: 420)
+    }
+}
+struct SideContent: View {
     @Environment(Workspace.self) private var ui
     var body: some View {
-        if ui.assistant && ui.inspected == nil {
-            AssistantPanel().oledBackdrop().inspectorColumnWidth(min: 330, ideal: 390, max: 520)
-        } else {
-            InspectorPanel().oledBackdrop().inspectorColumnWidth(min: 290, ideal: 330, max: 420)
-        }
+        if ui.assistant && ui.inspected == nil { AssistantPanel() } else { InspectorPanel() }
     }
+}
+extension EnvironmentValues {
+    /// The conversation lies over the page instead of beside it.
+    @Entry var covering = false
 }
 
 struct AssistantPanel: View {
@@ -98,39 +103,49 @@ struct AssistantPanel: View {
     @Environment(Monitor.self) private var model
     @Environment(Assistant.self) private var assistant
     @AppStorage(AIProvider.key) private var chosen = ""
+    @AppStorage(Theme.key) private var style = Theme.standard
+    @Environment(\.colorScheme) private var scheme
     @FocusState private var typing: Bool
-    /// Bumped when consent is given, which lives in the defaults.
-    @State private var agreed = 0
     /// The list of earlier conversations.
     @State private var browsing = false
-    var provider: AIProvider? { AIProvider(rawValue: chosen) }
+    /// The title and buttons go into the system's bar.
+    var bar = false
+    /// Bumped when consent is given, which lives in the defaults.
+    @State private var agreed = 0
+    var provider: AIProvider? { AIProvider.saved(chosen) }
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
+            if !bar {
+                header
+                Divider()
+            }
             if ui.choosingAI || provider == nil {
                 AIChooser(chosen: provider) { choice in
                     chosen = choice.rawValue
                     ui.choosingAI = false
-                    typing = true
+                    type()
                 }
             } else if browsing {
                 ChatHistory { browsing = false }
             } else if let provider, !allowed(provider) {
                 consent(provider)
             } else if let provider {
-                if assistant.messages.isEmpty { welcome(provider) } else { conversation(provider).id(assistant.current) }
-                composer(provider)
+                Group {
+                    if assistant.messages.isEmpty { welcome(provider) } else { conversation(provider).id(assistant.current) }
+                }.docked { composer(provider) }
             }
-        }.onAppear {
+        }
+        .onAppear {
             assistant.visible = true
-            typing = true
+            type()
             takeQuestion()
         }
         .onDisappear { assistant.visible = false }
         .onChange(of: ui.choosingAI) { if ui.choosingAI { browsing = false } }
         .onChange(of: ui.question) { takeQuestion() }
     }
+    /// Puts the cursor in the field.
+    private func type() { typing = true }
     private func takeQuestion() {
         guard let question = ui.question else { return }
         ui.question = nil
@@ -155,23 +170,17 @@ struct AssistantPanel: View {
             ShieldTiles(width: 20, thinking: assistant.busy)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Ask AI").titleFont(15)
-                if browsing && !ui.choosingAI {
-                    Text("Earlier conversations").smallText().lineLimit(1)
-                } else if let provider, !ui.choosingAI {
-                    Text(provider.title).smallText().lineLimit(1)
-                }
+                if browsing && !ui.choosingAI { Text("Earlier conversations").smallText().lineLimit(1) } else if let provider, !ui.choosingAI { Text(provider.title).smallText().lineLimit(1) }
             }
             Spacer(minLength: 4)
             if !assistant.history.isEmpty && !ui.choosingAI && provider != nil {
-                Button(
-                    "Earlier conversations", systemImage: browsing ? "chevron.backward" : "clock.arrow.circlepath"
-                ) { browsing.toggle() }
+                Button("Earlier conversations", systemImage: browsing ? "chevron.backward" : "clock.arrow.circlepath") { browsing.toggle() }
                     .labelStyle(.iconOnly).roundGlass().help(browsing ? "Back" : "Earlier conversations")
             }
             if !assistant.messages.isEmpty && !ui.choosingAI && !browsing {
                 Button("New conversation", systemImage: "square.and.pencil") {
                     assistant.reset()
-                    typing = true
+                    type()
                 }.labelStyle(.iconOnly).roundGlass().help("New conversation")
             }
             if provider != nil {
@@ -190,26 +199,19 @@ struct AssistantPanel: View {
                 Text(
                     provider == .custom
                         ? "With each question, mSense sends a copy of your settings to the model you chose."
-                        : "With each question, mSense sends a copy of your settings to \(provider.title), using the login on this Mac. Your plan’s usage limits apply."
+                        : "With each question, mSense sends a copy of your settings to \(provider.title), using the login on \(thisDevice). Your plan’s usage limits apply."
                 ).fixedSize(horizontal: false, vertical: true)
-                fact(
-                    "arrow.up.circle", "Sent",
-                    "Firewall rules, aliases, NAT and DNS entries, the state of your network, and the names and local addresses of your devices. The live log, DHCP leases or daily traffic totals only when a question needs them."
-                )
-                fact(
-                    "lock", "Never sent",
-                    "Your OPNsense key and secret, passwords, VPN keys, and your public internet address as shown by the interfaces."
-                )
-                fact("clock", "Kept", "Your conversations, on this Mac only, until you delete them.")
+                fact("arrow.up.circle", "Sent", "Firewall rules, aliases, NAT and DNS entries, the state of your network, and the names and local addresses of your devices. The live log, DHCP leases or daily traffic totals only when a question needs them.")
+                fact("lock", "Never sent", "Your OPNsense key and secret, passwords, VPN keys, and your public internet address as shown by the interfaces.")
+                fact("clock", "Kept", "Your conversations, on \(thisDevice) only, until you delete them.")
                 fact("hand.raised", "You decide", "The AI can only suggest. Every change opens for your review first.")
                 Button {
                     UserDefaults.standard.set(true, forKey: provider.consentKey)
                     agreed += 1
-                    typing = true
+                    type()
                     if !assistant.draft.clean.isEmpty { ask(assistant.draft, provider) }
                 } label: {
-                    Text("Continue with \(provider == .custom ? "my model" : provider.title)").frame(
-                        maxWidth: .infinity)
+                    Text("Continue with \(provider == .custom ? "my model" : provider.title)").frame(maxWidth: .infinity)
                 }.buttonStyle(Primary())
             }.padding(18)
         }
@@ -251,8 +253,7 @@ struct AssistantPanel: View {
     }
     var ideas: [String] {
         switch ui.section {
-        case .rules:
-            ["Are any of my rules risky?", "Explain my rules in plain words", "Block a device from the internet"]
+        case .rules: ["Are any of my rules risky?", "Explain my rules in plain words", "Block a device from the internet"]
         case .devices, .leases:
             ["Which devices are on my network?", "Keep a device away from the others", "Give a device a local name"]
         case .aliases: ["Group my computers in an alias", "Which aliases are unused?", "Make an alias for web ports"]
@@ -271,8 +272,7 @@ struct AssistantPanel: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(assistant.messages) { message in
-                        AIMessageView(message: message, retry: retry(message, provider)).padding(.top, 18).id(
-                            message.id)
+                        AIMessageView(message: message, retry: retry(message, provider)).padding(.top, 18).id(message.id)
                     }
                     if assistant.busy {
                         HStack(spacing: 10) {
@@ -281,13 +281,11 @@ struct AssistantPanel: View {
                         }.padding(.vertical, 18).id("busy")
                     }
                 }.padding(.horizontal, 18).padding(.bottom, 18).frame(maxWidth: .infinity, alignment: .leading)
-            }
+            }.scrollDismissesKeyboard(.interactively)
             .onChange(of: assistant.messages.count) {
                 guard let last = assistant.messages.last else { return }
                 withAnimation(.snappy) {
-                    if last.role == .person {
-                        scroll.scrollTo("busy", anchor: .bottom)
-                    } else {
+                    if last.role == .person { scroll.scrollTo("busy", anchor: .bottom) } else {
                         scroll.scrollTo(start, anchor: .top)
                     }
                 }
@@ -319,18 +317,30 @@ struct AssistantPanel: View {
                 Button(assistant.busy ? "Stop" : "Send", systemImage: assistant.busy ? "stop.fill" : "arrow.up") {
                     if assistant.busy { assistant.stop() } else { ask(assistant.draft, provider) }
                 }.labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(ready ? Color.page : Color.dim).frame(width: 30, height: 30)
-                    .background(ready ? Color.ink : Color.soft, in: Circle()).contentShape(Circle()).disabled(!ready)
+                    .foregroundStyle(!ready ? Color.dim : quiet ? Color.white : Color.page).frame(width: 30, height: 30)
+                    .background(!ready ? Color.soft : quiet ? Color.accentButton : Color.ink, in: Circle()).contentShape(Circle()).disabled(!ready)
                     .help(assistant.busy ? "Stop" : "Send  Return")
             }.padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 5)
                 .background(Color.soft.opacity(0.75), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                // Answers scroll behind the field on a touch screen.
+                .background(.clear, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(
                         typing ? Color.accent.opacity(0.6) : Color.hair.opacity(0.8)))
             Text(model.readOnly ? "Read only · Choose Show to preview changes." : "AI can be wrong. Nothing changes until you apply it.").font(.ui(11)).foregroundStyle(Color.dim)
         }.padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 12)
     }
+    /// No bright white on true black.
+    private var quiet: Bool { style == Theme.oled.rawValue && scheme == .dark }
     private var ready: Bool { assistant.busy || !assistant.draft.clean.isEmpty }
+}
+
+extension View {
+    /// The message field below the conversation.
+    @ViewBuilder fileprivate func docked(@ViewBuilder _ bar: () -> some View) -> some View {
+        self
+        bar()
+    }
 }
 
 private struct AIMessageView: View {
@@ -400,11 +410,9 @@ private struct UsageCard: View {
                 figure("Uploaded", shown.sent, "arrow.up")
             }
             Chart(days) { item in
-                BarMark(
-                    x: .value("Day", item.day, unit: .day), y: .value("Downloaded", item.received), width: .ratio(0.62)
-                )
-                .foregroundStyle(item == shown ? Color.accent : Color.dim.opacity(0.35)).cornerRadius(5)
-                .accessibilityLabel(name(item.day)).accessibilityValue(Usage.text(item.received) + " downloaded")
+                BarMark(x: .value("Day", item.day, unit: .day), y: .value("Downloaded", item.received), width: .ratio(0.62))
+                    .foregroundStyle(item == shown ? Color.accent : Color.dim.opacity(0.35)).cornerRadius(5)
+                    .accessibilityLabel(name(item.day)).accessibilityValue(Usage.text(item.received) + " downloaded")
             }.chartYAxis(.hidden).chartXSelection(value: $picked)
                 .chartXAxis {
                     AxisMarks(values: .stride(by: .day)) { _ in
@@ -416,8 +424,7 @@ private struct UsageCard: View {
     private func name(_ day: Date) -> String {
         Calendar.current.isDateInToday(day)
             ? "Today so far"
-            : Calendar.current.isDateInYesterday(day)
-                ? "Yesterday" : day.formatted(.dateTime.weekday(.wide).day().month())
+            : Calendar.current.isDateInYesterday(day) ? "Yesterday" : day.formatted(.dateTime.weekday(.wide).day().month())
     }
     private func figure(_ title: String, _ bytes: Double, _ icon: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -431,6 +438,7 @@ private struct ProposalCard: View {
     @Environment(Monitor.self) private var model
     @Environment(Workspace.self) private var ui
     @Environment(Assistant.self) private var assistant
+    @Environment(\.covering) private var covering
     let proposal: Proposal
     let number: Int?
     @State private var preview: Proposal?
@@ -442,8 +450,7 @@ private struct ProposalCard: View {
         let done = proposal.done(model)
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 11) {
-                IconBox(
-                    name: done ? "checkmark" : proposal.icon, tint: done ? .lime : danger ? .coral : .accent, size: 32)
+                IconBox(name: done ? "checkmark" : proposal.icon, tint: done ? .lime : danger ? .coral : .accent, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text((number.map { "\($0). " } ?? "") + proposal.label).smallText()
                     Text(proposal.title).fontWeight(.semibold).lineLimit(2)
@@ -502,7 +509,7 @@ private struct ProposalCard: View {
                 Button {
                     guard proposal.previewReason(model) == nil else { return }
                     assistant.mark(proposal.id)
-                    proposal.open(ui)
+                    proposal.open(ui, covering: covering)
                 } label: {
                     Text(proposal.changes ? "Review" : "Open").frame(maxWidth: .infinity)
                 }.buttonStyle(Quiet()).buttonSizing(.flexible).disabled(blocked)
@@ -566,12 +573,14 @@ private struct AIChooser: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Choose your AI").titleFont(19)
-                    Text("Use a subscription you already have, or a model of your own.").foregroundStyle(Color.dim)
+                    Text(
+                        "Use a subscription you already have, or a model of your own."
+                    ).foregroundStyle(Color.dim)
                         .fixedSize(horizontal: false, vertical: true)
                 }.padding(.bottom, 2)
-                ForEach(AIProvider.allCases) { item in row(item) }
+                ForEach(AIProvider.offered) { item in row(item) }
             }.padding(18)
-        }.onAppear { picked = chosen }
+        }.scrollDismissesKeyboard(.interactively).onAppear { picked = chosen }
     }
     private func row(_ item: AIProvider) -> some View {
         let open = picked == item
@@ -588,8 +597,7 @@ private struct AIChooser: View {
                     }
                     Spacer(minLength: 4)
                     if chosen == item {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.lime).accessibilityLabel(
-                            "In use")
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.lime).accessibilityLabel("In use")
                     } else if missing {
                         Text("Not installed").smallText()
                     } else {
@@ -600,10 +608,8 @@ private struct AIChooser: View {
             }.buttonStyle(.plain)
             if open {
                 if missing {
-                    Text(
-                        "mSense couldn’t find “\(item.tool ?? "")” on this Mac. Install it, then sign in with “\(item.signIn)” in Terminal."
-                    )
-                    .smallText().textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Text("mSense couldn’t find “\(item.tool ?? "")” on this Mac. Install it, then sign in with “\(item.signIn)” in Terminal.")
+                        .smallText().textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     if let guide = item.guide { Link("How to install", destination: guide).font(.ui(12, .medium)) }
                 } else if item == .custom {
                     CustomModel { use(item) }
@@ -644,7 +650,7 @@ private struct CustomModel: View {
     @State private var busy = false
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            field("Address") { TextField("http://localhost:11434/v1", text: $address).inputStyle() }
+            field("Address") { TextField(AIEndpoint.example, text: $address).inputStyle() }
             field("Key, if your server needs one") {
                 SecureField(stored ? "Saved in your Keychain" : "Optional", text: $key).inputStyle()
             }
@@ -662,8 +668,7 @@ private struct CustomModel: View {
             }
             if !note.isEmpty { Text(note).smallText().fixedSize(horizontal: false, vertical: true) }
             HStack {
-                Button("Find models") { Task { await find() } }.buttonStyle(Quiet()).disabled(
-                    busy || address.clean.isEmpty)
+                Button("Find models") { Task { await find() } }.buttonStyle(Quiet()).disabled(busy || address.clean.isEmpty)
                 if busy { ProgressView().controlSize(.small) }
                 Spacer(minLength: 4)
                 Button("Use this") {
@@ -675,6 +680,8 @@ private struct CustomModel: View {
                 }.buttonStyle(Primary()).disabled(address.clean.isEmpty || model.clean.isEmpty)
             }
         }
+        // The keyboard covers the buttons below, so Return looks for models.
+        .submitLabel(.done).onSubmit {  }
         // A saved key belongs to the server it was entered for.
         .onChange(of: address) {
             models = []
@@ -706,10 +713,7 @@ private struct CustomModel: View {
             try saveKey()
             models = try await AIEndpoint.saved().models()
             if model.clean.isEmpty, let first = models.first { model = first }
-            note =
-                models.isEmpty
-                ? "The server has no models yet."
-                : models.count == 1 ? "Found 1 model." : "Found \(models.count) models."
+            note = models.isEmpty ? "The server has no models yet." : models.count == 1 ? "Found 1 model." : "Found \(models.count) models."
         } catch { note = error.localizedDescription }
     }
 }
