@@ -356,7 +356,7 @@ extension Monitor {
         run?.phase = phase
         updating = false
         if case .failed(let reason) = phase {
-            history.insert(HistoryEntry(title: "Update problem", details: reason, success: false), at: 0)
+            logFailure("Update problem", stage: "Firmware update", reason: reason, ai: false)
         }
     }
     /// The same steps in the demo, without a firewall.

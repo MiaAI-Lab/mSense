@@ -294,6 +294,7 @@ A card shows when new OPNsense software is available. Installing always asks fir
 - The address, key and secret are stored in your Mac's Keychain. They are not synced.
 - Away from home, connect through a VPN. Do not open the firewall's web interface to the internet.
 - mSense talks to your firewall, and to an AI only if you set one up and ask it something. It has no accounts, analytics or servers of its own.
+- **Forget firewall** deletes that firewall’s saved change history and AI conversations. Change history may include network addresses, configuration values and error messages.
 - Ask AI conversations are saved on your Mac only, until you delete them.
 - It requires HTTPS and refuses redirects.
 - The OPNsense console inside the app has its own sign-in. **End session** clears it from the app. Sign out in OPNsense to end it on the firewall too.

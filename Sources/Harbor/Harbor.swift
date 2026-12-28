@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main struct Harbor: App {
-    @State private var model = Monitor()
+    @State private var model = Monitor(historyRoot: ChangeHistoryStore.root)
     @State private var ui = Workspace()
     @AppStorage("showHarborMenu") private var menu = false
     var body: some Scene {
