@@ -73,6 +73,18 @@ import XCTest
         try draw(MenuExtra(model: m, ui: ui).background(Color.page), "menu", 330, 440, dark: true)
         ui.go(.devices)
         try draw(page, "devices", 1000, 660)
+        ui.go(.limits)
+        m.shaper?.limits.append(SpeedLimit(address: "192.168.1.24", name: "iPhone", halves: [
+            .down: .init(rate: 50_000, enabled: false, interface: "lan", sequence: 1), .up: .init(rate: 10_000, enabled: false, interface: "lan", sequence: 1),
+        ]))
+        m.shaper?.foreign = [.init(name: "Bufferbloat", interface: "wan", sequence: 1)]
+        try draw(page, "limits", 1210, 700, dark: true)
+        try draw(page, "limits-light", 1000, 600)
+        var limit = LimitRequest(address: "192.168.1.25", name: "NAS", down: 20_000)
+        limit.proposed = "Keeps the NAS from using up your connection."
+        for (name, request) in [("limit-new", LimitRequest()), ("limit-ai", limit), ("limit-delete", LimitRequest(.remove, m.shaper!.limits[0]))] {
+            try draw(LimitSheet(request: request).environment(m).environment(ui).background(Color.page), name, 460, 470, dark: true)
+        }
     }
     func testFirewallViews() async throws {
         guard ProcessInfo.processInfo.environment["HARBOR_PREVIEWS"] == "1" else {

@@ -223,7 +223,7 @@ struct AssistantPanel: View {
                         ? "With each question, mSense sends a copy of your settings to \(provider.title), through \(mac.name) and the login there. Your plan’s usage limits apply."
                         : "With each question, mSense sends a copy of your settings to \(provider.title), using the login on \(thisDevice). Your plan’s usage limits apply."
                 ).fixedSize(horizontal: false, vertical: true)
-                fact("arrow.up.circle", "Sent", "Firewall rules, aliases, NAT and DNS entries, the state of your network, and the names and local addresses of your devices. The live log, DHCP leases or daily traffic totals only when a question needs them.")
+                fact("arrow.up.circle", "Sent", "Firewall rules, aliases, NAT and DNS entries, speed limits, the state of your network, and the names and local addresses of your devices. The live log, DHCP leases or daily traffic totals only when a question needs them.")
                 fact("lock", "Never sent", "Your OPNsense key and secret, passwords, VPN keys, and your public internet address as shown by the interfaces.")
                 fact("clock", "Kept", "Your conversations, on \(thisDevice) only, until you delete them.")
                 fact("hand.raised", "You decide", "The AI can only suggest. Every change opens for your review first.")
@@ -283,6 +283,7 @@ struct AssistantPanel: View {
         case .dns: ["Give a device a local name", "Explain my DNS overrides"]
         case .blocklists: ["Block ads on my network", "What is being blocked for DNS?"]
         case .logs: ["What is being blocked right now?", "Does anything here look unusual?"]
+        case .limits: ["Limit how fast a device downloads", "Which devices have a speed limit?"]
         case .tunnels: ["Can VPN devices reach my network?", "Help me set up a VPN"]
         case .services: ["Is everything running that should be?", "What does each service do?"]
         default: ["Make my home network more secure", "Block ads on my network", "How much did I download yesterday?"]
@@ -467,6 +468,7 @@ private struct ProposalCard: View {
     let number: Int?
     var danger: Bool {
         if case .change(let request) = proposal.step { return request.intent == .remove }
+        if case .limit(let request) = proposal.step { return request.task == .remove }
         return false
     }
     var body: some View {

@@ -9,6 +9,7 @@ import UserNotifications
     private static let block = #"""
         {"message":"I suggest one rule on **IoT** that stops the TV before any other rule applies. Its apps and updates stop working too.","read":[],"actions":[{"kind":"add","target":"rule","id":"","reason":"Blocks everything the TV sends through the firewall.","fields":[{"name":"description","value":"Block living room TV"},{"name":"action","value":"block"},{"name":"interface","value":"opt2"},{"name":"direction","value":"in"},{"name":"source_net","value":"192.168.30.23"},{"name":"destination_net","value":"any"},{"name":"sequence","value":"50"}]}]}
         """#
+    private static let limit = #"{"message":"I suggest a **20 Mbit/s** download limit for your NAS. Traffic within your LAN stays at full speed.","read":[],"actions":[{"kind":"add","target":"limit","id":"","reason":"Keeps the NAS from using up your internet connection.","fields":[{"name":"address","value":"192.168.1.25"},{"name":"download","value":"20"}]}]}"#
     private static let usage = #"{"message":"You downloaded **42.6 GB** yesterday, the most this week.","read":["traffic"],"actions":[]}"#
     private static var beat: UIWindow?
     /// The simulator's recorder drops frames while nothing moves. Two points in the screen's rounded-off corner never stop.
@@ -36,7 +37,10 @@ import UserNotifications
         case "rules": ui.go(.rules)
         case "devices": ui.go(.devices)
         case "vpn": ui.go(.tunnels)
+        case "limits": ui.go(.limits)
+        case "limit": ui.sheet = .limit(LimitRequest(address: "192.168.1.25", down: 20_000))
         case "update": ui.sheet = .firmware
+        case "device": ui.inspect(.devices, Demo.devices[5])
         case "film":
             pulse()
             model.firmware = "26.1"
@@ -56,16 +60,17 @@ import UserNotifications
                 try? await Task.sleep(for: .seconds(1.2))
                 return prompt.content.contains("How much did I download") ? usage : now
             }
-        case "ask", "usage":
+        case "ask", "usage", "slow":
             // The saved conversations open first.
             try? await Task.sleep(for: .seconds(1))
             assistant.reset()
             UserDefaults.standard.set("custom", forKey: AIProvider.key)
             UserDefaults.standard.set(true, forKey: AIProvider.custom.consentKey)
             let first = words[at + 1] == "ask"
-            assistant.answer = { _, _ in first ? block : usage }
+            let slow = words[at + 1] == "slow"
+            assistant.answer = { _, _ in slow ? limit : first ? block : usage }
             assistant.send(
-                first ? "Block the living room TV from the internet" : "How much did I download yesterday?",
+                slow ? "Limit the download speed of my NAS to 20 Mbit/s" : first ? "Block the living room TV from the internet" : "How much did I download yesterday?",
                 provider: .custom, model: model, page: "Devices")
             while assistant.busy { try? await Task.sleep(for: .milliseconds(50)) }
             ui.ask()

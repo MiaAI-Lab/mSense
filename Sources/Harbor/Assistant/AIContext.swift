@@ -140,6 +140,16 @@ import Foundation
             }
         }
         root["VPN"] = (model.vpn?.tunnels ?? []).map { ["name": $0.name, "enabled": $0.enabled ? "1" : "0"] }
+        root["Speed Limits"] =
+            model.shaper.map { state in
+                state.limits.map { limit in
+                    [
+                        "id": limit.address, "device": limit.name, "download": limit.down.map(Speed.text) ?? "no limit",
+                        "upload": limit.up.map(Speed.text) ?? "no limit", "state": limit.enabled ? "on" : "paused",
+                    ]
+                } as Any
+            } ?? missing(model.shaperIssue)
+        if let count = model.shaper?.foreign.count, count > 0 { root["Shaper rules made in the console"] = count }
         var editors: Object = [:]
         for (name, resource) in Proposal.resources {
             guard let form = forms[resource] else { continue }
@@ -182,7 +192,7 @@ import Foundation
         - kind add, edit, enable, disable or delete with target rule, alias, dns, blocklist, forward or outbound.
         - kind start, stop or restart with target service.
         - kind open with target page takes the person somewhere. id is a page name: Overview, Interfaces, Gateways, \
-        Devices, Firewall Rules, Aliases, Port Forwards, Outbound NAT, Live Log, DHCP Leases, DNS Overrides, DNS Blocklists, \
+        Devices, Firewall Rules, Aliases, Port Forwards, Outbound NAT, Live Log, Speed Limits, DHCP Leases, DNS Overrides, DNS Blocklists, \
         Services, VPN, System, Change History, OPNsense Console, Updates or New VPN. Use it for anything mSense \
         can't prepare for you, such as setting up a VPN or installing an update.
         - id: the "id" of the existing record, or an empty string for add. Records without an id can't be changed.
@@ -209,6 +219,12 @@ import Foundation
         it sent is what was uploaded. mSense shows the days in a chart below your answer, so give the number that was \
         asked for and don't list every day. A day without an entry wasn't recorded. If recording is off, say that \
         it can be set up in the OPNsense Console under Reporting, NetFlow, and counts from then on.
+        - To limit how fast a device downloads or uploads, use target limit with kind add, edit, enable, disable or delete. \
+        fields: "address" (the device's IPv4 address), "download" and "upload" in Mbit/s, such as "20". Leave out a \
+        direction that stays as it is, and use "0" to remove it. id is the device's address, or empty for add. A device has one \
+        limit. If the person gives no speed, ask which one before you propose anything. It works on what passes the firewall, not \
+        within the device's own network, and only for IPv4. The device needs an address that doesn't change. For a missing privilege \
+        name "Firewall: Shaper". Shaper rules made in the console can't be changed here.
         - To use a new alias in a rule, propose the alias first and the rule second.
 
         Be careful:

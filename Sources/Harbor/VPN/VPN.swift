@@ -367,6 +367,16 @@ extension Monitor {
     }
     /// Runs one change. `demo` makes the same change to the sample data.
     func changeVPN(_ title: String, _ details: String, demo: (inout VPNState) -> Void, _ work: (VPNClient) async throws -> Void) async throws {
+        try await change(title, details, reread: readVPN) {
+            var state = vpn ?? VPNState()
+            demo(&state)
+            vpn = state
+        } work: { try await work(VPNClient(api: $0)) }
+    }
+    /// Runs one change on the firewall, or on the sample data, and reads the result.
+    func change(
+        _ title: String, _ details: String, reread: () async -> Void, demo: () throws -> Void, work: (PolicyClient) async throws -> Void
+    ) async throws {
         guard !writing, !updating else { throw Problem("Another change is in progress. Try again in a moment.") }
         syncMigrationStatus()
         guard !migrationPending else { throw Problem("Finish or recover the rule migration first.") }
@@ -375,19 +385,17 @@ extension Monitor {
             if live {
                 let api = API(profile)
                 defer { api.session.invalidateAndCancel() }
-                try await work(VPNClient(api: PolicyClient(api: api)))
+                try await work(PolicyClient(api: api))
             } else {
-                var state = vpn ?? VPNState()
-                demo(&state)
-                vpn = state
+                try demo()
             }
             writing = false
         } catch {
             writing = false
-            await readVPN()
+            await reread()
             throw error
         }
-        await readVPN()
+        await reread()
         report(title, details)
     }
 

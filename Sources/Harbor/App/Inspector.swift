@@ -124,6 +124,12 @@ struct Inspector: View {
                     }
                     wide(Touch.on ? "Rules" : "Find rules", "shield") { ui.go(.rules, query: source) }
                 }
+                if section != .logs && (try? model.home(of: source)) != nil {
+                    let limit = model.limit(source)
+                    wide(limit.map { "Speed limit: " + ($0.enabled ? $0.short : "paused") } ?? "Limit speed", SectionID.limits.icon) {
+                        ui.sheet = .limit(model.limiting(source))
+                    }
+                }
             }
         } else if let resource = section.resource, resource.editable(row) {
             VStack(spacing: 8) {

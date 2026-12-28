@@ -29,6 +29,7 @@ mSense is an independent project. It is not affiliated with or endorsed by OPNse
 - **Ask AI:** describe a change or ask about your network. The answer comes from your own Claude, Gemini or ChatGPT subscription, or from your own model. The AI only suggests, and you review every change.
 - **Devices, DHCP leases, live log:** see who is on the network and start a rule from any entry.
 - **Aliases, port forwards, outbound NAT, DNS overrides, DNS blocklists, services:** the common settings in native screens.
+- **Speed limits:** set how fast a device may download and upload.
 - **VPN:** set up WireGuard, add devices with a QR code, or import a provider's `.conf` file.
 - **Updates:** see new OPNsense releases with their notes, and install them from the app.
 - **Several firewalls:** keep them all in one app and switch with a click.
@@ -167,6 +168,7 @@ Give the user only the privileges you need:
 | DNS overrides and DNS blocklists | `Services: Unbound` |
 | Download totals in Ask AI | `Diagnostics: Netflow configuration`, `Diagnostics: Network Insight` |
 | Services | `Status: Services` |
+| Speed limits | `Firewall: Shaper` |
 | VPN | `VPN: WireGuard: Configuration` |
 | Updates | `System: Firmware` |
 | Configuration history | `Diagnostics: Configuration History` |
@@ -295,7 +297,7 @@ The card shows a check mark, and the change is on its page and in **Change Histo
 
 ### What is sent
 
-- **Sent with each question:** firewall rules, aliases, NAT and DNS entries, the state of your interfaces, gateways and services, and the names and local addresses of your devices. The live log, DHCP leases and daily traffic totals are sent only when a question needs them.
+- **Sent with each question:** firewall rules, aliases, NAT and DNS entries, speed limits, the state of your interfaces, gateways and services, and the names and local addresses of your devices. The live log, DHCP leases and daily traffic totals are sent only when a question needs them.
 - **Never sent:** your OPNsense key and secret, passwords, VPN keys, or the public address of your interfaces. An address you typed into a rule or alias is part of that rule and is sent.
 - To keep everything in your own network, use your own model. A server outside it must use HTTPS.
 - The tools run without access to your files, commands or the web. mSense deletes the conversation that Antigravity would otherwise keep on your Mac.
@@ -314,6 +316,17 @@ AI makes mistakes. Read each suggestion before you apply it, above all one that 
 - A new rule starts switched off. Pick a template or fill in the fields, then choose **Review changes**. A port range uses a dash, such as `8000-8100`.
 - Lower sequence numbers run first within a priority group. **Run order** shows OPNsense's own list, including automatic rules.
 - **Legacy** rules open in OPNsense's original editor inside the app. **Copy to native draft** makes a switched-off copy for you to check. The original stays in place.
+
+### Speed limits
+
+| Speed Limits | Asked in plain words |
+| --- | --- |
+| <img src="Previews/iPhone-Limits.png" width="260" alt="The Speed Limits page on an iPhone"> | <img src="Previews/iPhone-AskAILimit.png" width="260" alt="Ask AI suggesting a download limit for a NAS"> |
+
+- Open **Speed Limits**, choose **Limit speed** on a device, or ask the AI. Set a download speed, an upload speed or both. You can pause a limit and resume it later.
+- A limit follows the device's IPv4 address, so give the device a fixed address in OPNsense. IPv6 traffic isn't limited.
+- It works on everything that passes the firewall, including traffic to your other networks. Traffic within the device's own network stays at full speed.
+- mSense uses OPNsense's traffic shaper and makes one pipe and one rule for each direction. Shaper rules you made in the console stay as they are. If one of them comes first and hides a limit, mSense tells you.
 
 ### VPN
 

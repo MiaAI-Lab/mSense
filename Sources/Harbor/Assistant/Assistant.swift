@@ -239,6 +239,7 @@ extension Proposal {
         case .page(let id): return id.rawValue
         case .updates: return "Firewall updates"
         case .vpn: return "New VPN"
+        case .limit(let request): return request.name.isEmpty ? request.address : request.name
         }
     }
     var label: String {
@@ -247,6 +248,7 @@ extension Proposal {
             (request.intent == .add ? "New" : request.intent.rawValue) + " " + request.resource.rawValue
         case .service(_, let action): action.rawValue.capitalized + " service"
         case .page, .updates, .vpn: "Open"
+        case .limit(let request): request.headline
         }
     }
     var summary: String { label + " “" + title + "”" }
@@ -257,16 +259,21 @@ extension Proposal {
         case .page(let id): id.icon
         case .updates: "arrow.down.circle"
         case .vpn: SectionID.tunnels.icon
+        case .limit: SectionID.limits.icon
         }
     }
     var changes: Bool {
         switch step {
-        case .change, .service: true
+        case .change, .service, .limit: true
         default: false
         }
     }
     /// The proposed values in the words the editor uses.
     @MainActor func values(_ model: Monitor) -> [(String, String)] {
+        if case .limit(let request) = step {
+            guard [.add, .edit].contains(request.task) else { return [] }
+            return [("Address", request.address), ("Download", request.down.map(Speed.text) ?? "No limit"), ("Upload", request.up.map(Speed.text) ?? "No limit")]
+        }
         guard case .change(let request) = step, !request.intent.direct else { return [] }
         let names = ["description", "descr", "name"]
         let order = [
@@ -291,6 +298,7 @@ extension Proposal {
         if finished { return true }
         switch step {
         case .change(let request): return model.completed.contains(request.id)
+        case .limit(let request): return model.completed.contains(request.id)
         case .service(let row, let action):
             guard let opened else { return false }
             let word = action == .stop ? "Stopped " : action == .start ? "Started " : "Restarted "
@@ -321,6 +329,7 @@ extension Proposal {
             ui.go(id)
         case .updates: ui.sheet = .firmware
         case .vpn: ui.sheet = .vpn(.create)
+        case .limit(let request): ui.sheet = .limit(request)
         }
     }
 }

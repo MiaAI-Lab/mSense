@@ -97,6 +97,7 @@ private struct Page: View {
                     case .system: SystemView()
                     case .activity: ActivityView()
                     case .tunnels: VPNView()
+                    case .limits: LimitsView()
                     default: ResourcesList(section: id)
                     }
                 }
@@ -163,6 +164,8 @@ extension Monitor {
         await readUpdate()
         await readVPN()
         print("Update state:", update.map { "\($0.state)" } ?? "not readable")
+        await readLimits()
+        print("Speed limits:", shaperIssue.isEmpty ? "\(shaper?.limits.count ?? 0), other shaper rules \(shaper?.foreign.count ?? 0)" : shaperIssue)
         print("VPN:", vpnIssue.isEmpty ? "\(vpn?.tunnels.count ?? 0) tunnels" : vpnIssue)
         print("Firmware", firmware, update?.headline ?? "", update?.checked ?? "")
         for section in SectionID.network {

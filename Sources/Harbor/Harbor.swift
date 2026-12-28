@@ -35,6 +35,7 @@ enum Sheet: Identifiable {
     case about
     case firmware
     case vpn(VPNTask)
+    case limit(LimitRequest)
     /// Lets an iPhone or iPad use the AIs on the Mac.
     case pairing
     case privacy
@@ -50,6 +51,7 @@ enum Sheet: Identifiable {
         case .about: "about"
         case .firmware: "firmware"
         case .vpn(let task): "vpn-" + task.id
+        case .limit(let request): request.id.uuidString
         case .pairing: "pairing"
         case .privacy: "privacy"
         case .alerts: "alerts"
@@ -399,6 +401,7 @@ extension Dashboard {
             case .about: Guide()
             case .firmware: FirmwareSheet()
             case .vpn(let task): VPNSheet(task: task)
+            case .limit(let request): LimitSheet(request: request)
             case .pairing: PairingSheet()
             case .privacy: PrivacySheet()
             case .alerts:
@@ -459,17 +462,22 @@ extension Dashboard {
         ToolbarSpacer(.fixed)
         ToolbarItem {
             let kind = ui.section.resource ?? .rule
-            let vpn = ui.section == .tunnels
+            let title = ui.section == .tunnels ? "New VPN" : ui.section == .limits ? "New speed limit" : "New " + kind.rawValue
             Menu {
                 ForEach(Resource.allCases, id: \.self) { item in
                     Button("New " + item.rawValue, systemImage: item.section.icon) { ui.new(item) }
                 }
+                Button("New speed limit", systemImage: SectionID.limits.icon) { ui.sheet = .limit(LimitRequest()) }
                 Button("New VPN", systemImage: SectionID.tunnels.icon) { ui.sheet = .vpn(.create) }
             } label: {
-                Label(vpn ? "New VPN" : "New " + kind.rawValue, systemImage: "plus").labelStyle(.titleAndIcon).fontWeight(.semibold)
+                Label(title, systemImage: "plus").labelStyle(.titleAndIcon).fontWeight(.semibold)
             } primaryAction: {
-                if vpn { ui.sheet = .vpn(.create) } else { ui.new(kind) }
-            }.help(vpn ? "Set up a VPN. Hold for more" : "New \(kind.rawValue). Hold for more")
+                switch ui.section {
+                case .tunnels: ui.sheet = .vpn(.create)
+                case .limits: ui.sheet = .limit(LimitRequest())
+                default: ui.new(kind)
+                }
+            }.help(title + ". Hold for more")
         }
     }
 }

@@ -381,6 +381,26 @@ import XCTest
         var last: String { lock.withLock { list.last ?? "" } }
     }
 
+    /// Asks a real subscription about speed limits, like the test below.
+    func testRealLimits() async throws {
+        guard let name = ProcessInfo.processInfo.environment["MSENSE_AI"], let provider = AIProvider(rawValue: name)
+        else { throw XCTSkip("Opt-in, uses a subscription") }
+        let model = Monitor()
+        let assistant = Assistant()
+        assistant.send("Need to limit download speed for 192.168.1.25. Can it be done?", provider: provider, model: model, page: "Devices")
+        try await finish(assistant)
+        var message = try XCTUnwrap(assistant.messages.last)
+        print("ANSWER", name, message.text, message.left)
+        XCTAssertTrue(message.role == .assistant && message.proposals.filter(\.changes).isEmpty, "It has to ask for the speed first")
+        assistant.send("20 Mbit, and lift the limit on the TV for now without deleting it", provider: provider, model: model, page: "Devices")
+        try await finish(assistant)
+        message = try XCTUnwrap(assistant.messages.last)
+        print("ANSWER", name, message.text, message.left, message.proposals.map(\.summary))
+        for item in message.proposals { if case .limit(let request) = item.step { try await model.run(request) } }
+        XCTAssertEqual(model.limit("192.168.1.25")?.down, 20_000)
+        XCTAssertNil(model.limit("192.168.1.25")?.up)
+        XCTAssertEqual(model.limit("192.168.30.23")?.enabled, false)
+    }
     /// Asks a real subscription, with sample data only. Uses a little of the plan's limits.
     /// Run with MSENSE_AI=claude (or gemini, chatgpt) swift test --filter testRealAnswers.
     func testRealAnswers() async throws {

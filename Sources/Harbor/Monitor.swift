@@ -321,6 +321,7 @@ struct Sample: Identifiable {
         updating = false
         updateIssue = ""
         vpn = .demo
+        (vpnIssue, shaper, shaperIssue) = ("", .demo, "")
         carrying = 4
         resetGraph()
         samples = Demo.samples()
@@ -349,6 +350,7 @@ struct Sample: Identifiable {
         updating = false
         updateIssue = ""
         vpn = nil
+        (vpnIssue, shaper, shaperIssue) = ("", nil, "")
         selected = ""
         carrying = 0
         resetGraph()
@@ -552,10 +554,13 @@ struct Sample: Identifiable {
         defer { fetching = false }
         while busy && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(80)) }
         await refresh()
+        if requested == .limits { await readLimits() }
     }
     /// Opens a page without waiting for a full reading that may be under way.
     func ensureLoaded(_ section: SectionID) async {
         requested = section
+        // The device pages offer a limit, so they need to know which ones exist.
+        if [.limits, .devices, .leases].contains(section), live, !previewMode, !writing { Task { await readLimits() } }
         guard section.hasAPI, live, !previewMode, !writing else { return }
         if section == .tunnels {
             Task { await readVPN() }
@@ -571,6 +576,7 @@ struct Sample: Identifiable {
         guard live, !previewMode, !writing else { return }
         if firmware.isEmpty { await readUpdate() }
         if vpn == nil { await readVPN() }
+        await readLimits()
         let missing = sections.filter { id in lastRead[id].map { Date().timeIntervalSince($0) > 60 } ?? true }
         if !missing.isEmpty { _ = await pull(missing) }
     }
@@ -591,6 +597,7 @@ struct Sample: Identifiable {
             ids.append(.gateways)
             if requested.hasAPI && !ids.contains(requested) { ids.append(requested) }
             if requested == .tunnels { Task { await readVPN() } }
+            if requested == .limits { Task { await readLimits() } }
         }
         await refresh(only: ids)
     }
@@ -605,6 +612,8 @@ struct Sample: Identifiable {
     var updateIssue = ""
     var vpn: VPNState? = .demo
     var vpnIssue = ""
+    var shaper: ShaperState? = .demo
+    var shaperIssue = ""
     /// Changes that were applied and kept, by the request that opened them.
     var completed: Set<UUID> = []
     func report(_ title: String, _ details: String, ok: Bool = true) {

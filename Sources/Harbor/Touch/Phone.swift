@@ -92,6 +92,11 @@ struct PhoneSection: View {
                     }.tint(Color.ink)
                 }
             }
+            if id == .limits {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("New speed limit", systemImage: "plus") { ui.sheet = .limit(LimitRequest()) }.tint(Color.ink)
+                }
+            }
             if id == .tunnels {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {

@@ -202,7 +202,7 @@ struct API: Sendable {
     /// Ends what is being asked and refuses anything new.
     func close() { line.close() }
     /// For the few steps that keep the firewall busy, such as downloading blocklists.
-    static let slow: Set<String> = ["unbound/service/dnsbl"]
+    static let slow: Set<String> = ["unbound/service/dnsbl", "trafficshaper/service/reconfigure"]
     init(_ p: Profile) {
         profile = p
         trust = Trust(p.pin)

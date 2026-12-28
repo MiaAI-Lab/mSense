@@ -294,6 +294,11 @@ struct ResourceMenu: View {
             Button("Create rule for this address", systemImage: "plus") {
                 ui.new(.rule, seed: row.ruleSeed(section: section, interfaces: model.rows[.interfaces] ?? []))
             }
+            if section != .logs && (try? model.home(of: from)) != nil {
+                Button(model.limit(from) == nil ? "Limit speed" : "Change speed limit", systemImage: SectionID.limits.icon) {
+                    ui.sheet = .limit(model.limiting(from))
+                }
+            }
             Button("Find rules for this address", systemImage: "shield") { ui.go(.rules, query: from) }
             Button("Find log events", systemImage: "waveform.path.ecg") { ui.go(.logs, query: from) }
             Button("Copy address", systemImage: "doc.on.doc") { Clipboard.copy(from) }

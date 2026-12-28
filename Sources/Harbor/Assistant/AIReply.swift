@@ -59,12 +59,13 @@ struct Proposal: Identifiable, Codable {
         case service(Row, ServiceAction)
         case page(SectionID)
         case updates, vpn
+        case limit(LimitRequest)
     }
     static let resources: [(String, Resource)] = [
         ("rule", .rule), ("alias", .alias), ("dns", .host), ("blocklist", .blocklist),
         ("forward", .forward), ("outbound", .outbound),
     ]
-    static let targets = resources.map(\.0) + ["service", "page"]
+    static let targets = resources.map(\.0) + ["limit", "service", "page"]
     let id = UUID()
     let step: Step
     let reason: String
@@ -95,6 +96,7 @@ struct Proposal: Identifiable, Codable {
             else { throw Problem("A service action that isn’t available was left out.") }
             return Proposal(step: .service(row, act), reason: reason)
         }
+        if action.target == "limit" { return Proposal(step: .limit(try limit(kind, action, reason, model: model)), reason: reason) }
         guard let resource = resources.first(where: { $0.0 == action.target })?.1 else {
             throw Problem("A change mSense can’t make was left out.")
         }
@@ -130,6 +132,38 @@ struct Proposal: Identifiable, Codable {
         }
         request.proposed = reason.isEmpty ? "Check every value before you apply it." : reason
         return Proposal(step: .change(request), reason: reason)
+    }
+    @MainActor private static func limit(_ kind: Kind, _ action: AIReply.Action, _ reason: String, model: Monitor) throws -> LimitRequest {
+        var fields: Row = [:]
+        for field in action.fields {
+            guard ["address", "download", "upload"].contains(field.name), fields[field.name] == nil else {
+                throw Problem("A speed limit with values mSense doesn’t know was left out.")
+            }
+            fields[field.name] = field.value.clean
+        }
+        let address = (action.id.isEmpty ? fields["address"] ?? "" : action.id).clean
+        let old = model.limit(address)
+        guard kind == .add || old != nil else { throw Problem("A change to a speed limit that doesn’t exist was left out.") }
+        var request: LimitRequest
+        switch kind {
+        case .add, .edit:
+            _ = try model.home(of: address)
+            // A device has one limit, so asking for another one changes it.
+            request = model.limiting(address)
+            if let text = fields["download"] { request.down = try Speed.parse(text) }
+            if let text = fields["upload"] { request.up = try Speed.parse(text) }
+            guard !request.rates.isEmpty else { throw Problem("A speed limit without a speed was left out.") }
+            if let old, old.down == request.down, old.up == request.up { throw Problem("“\(old.name)” already has this speed limit.") }
+        case .enable, .disable:
+            guard old!.enabled != (kind == .enable) else {
+                throw Problem("The speed limit for “\(old!.name)” is already \(kind == .enable ? "on" : "paused").")
+            }
+            request = LimitRequest(kind == .enable ? .resume : .pause, old!)
+        case .delete: request = LimitRequest(.remove, old!)
+        default: throw Problem("A change mSense can’t make was left out.")
+        }
+        request.proposed = reason.isEmpty ? "Check every value before you apply it." : reason
+        return request
     }
 }
 

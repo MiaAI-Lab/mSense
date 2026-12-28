@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.2.0 - 28 December 2026
+
+### Added
+
+- **Speed limits.** Set how fast a device may download and upload. Open **Speed Limits**, choose **Limit speed** on a device, or ask the AI, for example "Limit my NAS to 20 Mbit/s". You can change, pause, resume and delete a limit. Works on Mac, iPhone and iPad.
+- mSense makes the traffic shaper pipe and rule for you and removes both with the limit. If a step fails while a limit is being added, it takes back what it had saved.
+- Shaper rules you made in the OPNsense console are left alone. mSense tells you when one of them would keep a limit from working.
+
+### Changed
+
+- Ask AI also gets your list of speed limits, so it can answer questions about them. The app lists everything it sends.
+- The iPhone and iPad app now has the same version number as the Mac app.
+
+### Good to know
+
+- If your API user has limited privileges, add `Firewall: Shaper`.
+- A limit covers a device's IPv4 traffic through the firewall. Give the device a fixed address.
+
 ## 1.1.0 - 28 December 2026
 
 ### Added

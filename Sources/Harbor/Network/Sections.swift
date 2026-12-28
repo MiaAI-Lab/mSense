@@ -10,6 +10,7 @@ enum SectionID: String, CaseIterable, Identifiable, Sendable, Codable {
     case nat = "Port Forwards"
     case outbound = "Outbound NAT"
     case logs = "Live Log"
+    case limits = "Speed Limits"
     case leases = "DHCP Leases"
     case dns = "DNS Overrides"
     case blocklists = "DNS Blocklists"
@@ -21,7 +22,7 @@ enum SectionID: String, CaseIterable, Identifiable, Sendable, Codable {
     var id: Self { self }
     static let groups: [(String, [Self])] = [
         ("Network", [.overview, .interfaces, .gateways, .devices]),
-        ("Firewall", [.rules, .aliases, .nat, .outbound, .logs]),
+        ("Firewall", [.rules, .aliases, .nat, .outbound, .logs, .limits]),
         ("Services", [.leases, .dns, .blocklists, .tunnels, .services]),
         ("Management", [.system, .activity, .console]),
     ]
@@ -38,6 +39,7 @@ enum SectionID: String, CaseIterable, Identifiable, Sendable, Codable {
         case .outbound: return "arrow.up.forward.square"
         case .logs: return "waveform.path.ecg"
         case .leases: return "clock.arrow.circlepath"
+        case .limits: return "gauge.with.dots.needle.33percent"
         case .dns: return "globe"
         case .blocklists: return "hand.raised"
         case .services: return "gearshape.2"
@@ -65,10 +67,10 @@ enum SectionID: String, CaseIterable, Identifiable, Sendable, Codable {
         case .tunnels: return "wireguard/service/show"
         case .services: return "core/service/search"
         case .system: return "diagnostics/system/systemTime"
-        case .activity, .console: return ""
+        case .activity, .console, .limits: return ""
         }
     }
-    var filterable: Bool { ![.overview, .system, .activity, .console, .tunnels].contains(self) }
+    var filterable: Bool { ![.overview, .system, .activity, .console, .tunnels, .limits].contains(self) }
     var hasAPI: Bool { !path.isEmpty }
     static let network = allCases.filter(\.hasAPI)
     static let primary: [Self] = [.overview, .interfaces, .devices, .gateways, .rules, .services, .system]
@@ -84,6 +86,7 @@ enum SectionID: String, CaseIterable, Identifiable, Sendable, Codable {
         case .outbound: return "Source address translation"
         case .logs: return "Latest 300 filter events"
         case .leases: return "From Dnsmasq and Kea"
+        case .limits: return "How fast a device may go"
         case .dns: return "Local host records"
         case .blocklists: return "Ads, trackers and unwanted websites"
         case .services: return "Background services"
