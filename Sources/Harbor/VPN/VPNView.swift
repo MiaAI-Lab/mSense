@@ -3,6 +3,7 @@ import SwiftUI
 struct VPNView: View {
     @Environment(Monitor.self) private var model
     @Environment(Workspace.self) private var ui
+    @Environment(\.narrow) private var narrow
     var body: some View {
         if let state = model.vpn {
             if !model.vpnIssue.isEmpty {
@@ -52,7 +53,7 @@ struct VPNView: View {
             }
             Group {
                 if primary { Button(action, action: run).buttonStyle(Primary()) } else { Button(action, action: run).buttonStyle(Quiet()) }
-            }.environment(\.tall, false)
+            }.wideOnPhone().environment(\.tall, narrow)
         }.panel()
     }
     private var switchedOff: some View {
@@ -67,7 +68,7 @@ struct VPNView: View {
                         }
                     } catch { model.vpnIssue = error.localizedDescription }
                 }
-            }.buttonStyle(Quiet()).disabled(model.writing)
+            }.buttonStyle(Quiet()).wideOnPhone().disabled(model.writing)
         }
     }
     private var more: some View {
@@ -104,6 +105,7 @@ struct VPNView: View {
 private struct VPNCard: View {
     @Environment(Monitor.self) private var model
     @Environment(Workspace.self) private var ui
+    @Environment(\.narrow) private var narrow
     @State private var issue = ""
     @State private var removing: Removal?
     let tunnel: VPNTunnel
@@ -121,7 +123,7 @@ private struct VPNCard: View {
                     Text(facts).smallText().lineLimit(2)
                 }
                 Spacer(minLength: 8)
-                Badge(title: running ? (tunnel.up || !model.live ? "Running" : "Starting") : "Off", tone: running ? .lime : .dim, icon: "circle.fill")
+                if !narrow { Badge(title: running ? (tunnel.up || !model.live ? "Running" : "Starting") : "Off", tone: running ? .lime : .dim, icon: "circle.fill") }
                 Menu {
                     if !tunnel.outgoing { Button("Add device", systemImage: "plus") { ui.sheet = .vpn(.device(tunnel)) } }
                     Button("Edit", systemImage: "pencil") { ui.sheet = .vpn(.edit(tunnel)) }
@@ -167,6 +169,7 @@ private struct VPNCard: View {
         var parts: [String] = []
         if let network = tunnel.addresses.first { parts.append(network) }
         if !tunnel.port.isEmpty { parts.append("Port " + tunnel.port) }
+        if narrow && !running { parts.insert("Off", at: 0) }
         return parts.joined(separator: " · ")
     }
     /// What the firewall still blocks. Hidden once everything is in place.
@@ -216,7 +219,7 @@ private struct VPNCard: View {
                 Text((peer.host.isEmpty ? peer.addresses.first ?? "" : peer.host) + " · " + peer.summary).smallText().lineLimit(1)
             }
             Spacer(minLength: 8)
-            if peer.received + peer.sent > 0 {
+            if !narrow && peer.received + peer.sent > 0 {
                 Text("↓ " + Format.bytes(String(peer.received)) + "   ↑ " + Format.bytes(String(peer.sent))).smallText().monospacedDigit()
             }
             Menu {
@@ -225,7 +228,7 @@ private struct VPNCard: View {
                 Divider()
                 Button("Remove", systemImage: "trash", role: .destructive) { removing = Removal(peer: peer) }
             } label: {
-                Image(systemName: "ellipsis").frame(width: 26, height: 26).contentShape(Rectangle())
+                Image(systemName: "ellipsis").frame(width: Touch.size(26, 40), height: Touch.size(26, 40)).contentShape(Rectangle())
                     .accessibilityLabel("Actions for " + peer.name)
             }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         }.opacity(peer.enabled ? 1 : 0.6)

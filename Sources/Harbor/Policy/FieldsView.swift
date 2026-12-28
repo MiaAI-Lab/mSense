@@ -40,6 +40,7 @@ struct RuleSentence: View {
 
 struct FieldsView: View {
     @Environment(Monitor.self) var model
+    @Environment(\.narrow) private var narrow
     @State private var multipleFields = Set<String>()
     @State private var initialized = false
     @Binding var change: Change
@@ -48,7 +49,7 @@ struct FieldsView: View {
     var schema: FormSchema { change.schema }
     var kind: Resource { change.resource }
     var fields: Row { change.fields }
-    var gutter: CGFloat { 22}
+    var gutter: CGFloat { narrow ? 16 : 22 }
     let primary = [
         "description", "enabled", "action", "interface", "direction", "ipprotocol", "protocol", "source_net",
         "source_port", "destination_net", "destination_port", "source_not", "destination_not", "quick", "log",
@@ -84,16 +85,21 @@ struct FieldsView: View {
     ]
     var body: some View {
         VStack(spacing: 0) {
-            if kind == .rule { header.padding(.horizontal, gutter).padding(.top, 12).padding(.bottom, 3) }
+            if kind == .rule && !narrow { header.padding(.horizontal, gutter).padding(.top, 12).padding(.bottom, 3) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    if kind == .rule && narrow { header }
+                    if Touch.on && page == 0 { enabledCard }
                     if kind == .rule {
                         if page == 0 { basic } else { advanced }
                     } else {
                         other
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, gutter).padding(.vertical, 14)
-            }.id(page)
+            }.id(narrow ? 0 : page)
+            #if os(iOS)
+            .scrollDismissesKeyboard(.interactively)
+            #endif
         }.onAppear {
             guard !initialized else { return }
             initialized = true
@@ -113,7 +119,7 @@ struct FieldsView: View {
             RuleSentence(change: change)
             HStack(spacing: 12) {
                 GlassTabs(
-                    items: [.init(id: 0, title: "Rule"), .init(id: 1, title: "Advanced")], selection: $page, fill: false)
+                    items: [.init(id: 0, title: "Rule"), .init(id: 1, title: "Advanced")], selection: $page, fill: narrow)
                 RowSpacer()
                 if change.intent == .add {
                     Menu {
@@ -124,22 +130,22 @@ struct FieldsView: View {
                             }
                         }
                     } label: {
-                        Label("Start from a template", systemImage: "sparkles").labelStyle(TemplateLabel(iconOnly: false))
-                    }.menuGlass(round: false).fixedSize()
+                        Label("Start from a template", systemImage: "sparkles").labelStyle(TemplateLabel(iconOnly: narrow))
+                    }.menuGlass(round: narrow).fixedSize()
                         .accessibilityLabel("Start from a template")
                 }
             }
         }
     }
     @ViewBuilder var basic: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Touch.size(10, 14)) {
             Adaptive(alignment: .top, spacing: 14) {
                 field("description", placeholder: "Give this rule a name")
-                field("sequence").frame(width: 110).help("Lower values run first within the same priority group.")
+                field("sequence").frame(width: narrow ? nil : 110).help("Lower values run first within the same priority group.")
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Action").font(.body.weight(.medium))
-                Adaptive(spacing: 9) {
+                Text("Action").font(Touch.on ? .ui(12.5, .medium) : .body.weight(.medium))
+                if narrow { choices } else { Adaptive(spacing: 9) {
                     ForEach(schema.optionsFor("action")) { option in
                         let selected = fields["action"] == option.id
                         let tone: Color = option.id == "pass" ? .lime : option.id == "block" ? .coral : .amber
@@ -168,14 +174,15 @@ struct FieldsView: View {
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(selected ? tone : .hair.opacity(0.8), lineWidth: selected ? 1.5 : 1))
                         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
                     }
-                }
+                } }
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: 4), spacing: nil) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: narrow ? 2 : 4), spacing: narrow ? 12 : nil) {
                 field("interface")
                 field("direction")
                 field("ipprotocol")
                 field("protocol")
             }
+            if narrow { Divider() }
             Adaptive(spacing: 18) {
                 flag("log")
                 flag("quick")
@@ -186,8 +193,9 @@ struct FieldsView: View {
             ForEach(["source", "destination"], id: \.self) { key in
                 Adaptive(alignment: .top, spacing: 14) {
                     field(key + "_net", placeholder: "IP, network or alias")
-                    field(key + "_port", placeholder: "Any port").frame(width: 158)
-                    flag(key + "_not", label: "Invert").frame(width: 73).padding(.top, 27)
+                    field(key + "_port", placeholder: "Any port").frame(width: narrow ? nil : 158)
+                    flag(key + "_not", label: narrow ? "Match everything except this " + key : "Invert").frame(width: narrow ? nil : Touch.size(73, 112)).padding(.top, narrow ? 0 : Touch.size(27, 34))
+                    if narrow && key == "source" { Divider() }
                 }
             }
             Text(
@@ -251,7 +259,8 @@ struct FieldsView: View {
         let hidden = ["disabled", "enabled", "content", "aliases"]
         let shown = ordered.filter { schema.values[$0] != nil }
         let rest = schema.values.keys.filter { !ordered.contains($0) && !hidden.contains($0) }.sorted()
-        fieldsGroup(kind.rawValue.capitalized, keys: shown)
+        // On iPhone and iPad the sheet title already says what this is.
+        fieldsGroup(Touch.on ? "" : kind.rawValue.capitalized, keys: shown)
         if kind == .alias {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Members").titleFont(14)
@@ -260,7 +269,8 @@ struct FieldsView: View {
                     text: Binding(
                         get: { fields.firstValue("content").replacingOccurrences(of: ",", with: "\n") },
                         set: { change.fields["content"] = $0.replacingOccurrences(of: "\n", with: ",") })
-                ).font(.body.monospaced()).scrollContentBackground(.hidden).padding(9).frame(minHeight: 120)
+                )
+                .technical().font(.body.monospaced()).scrollContentBackground(.hidden).padding(9).frame(minHeight: 120)
                 .fieldSurface()
             }.panel(16)
         } else if !rest.isEmpty {
@@ -271,7 +281,7 @@ struct FieldsView: View {
         VStack(alignment: .leading, spacing: 14) {
             if !label.isEmpty { Text(label).titleFont(15) }
             LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .leading), count: 2), alignment: .leading, spacing: 14
+                columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .leading), count: narrow ? 1 : 2), alignment: .leading, spacing: 14
             ) {
                 ForEach(keys, id: \.self) { key in field(key) }
             }
@@ -281,7 +291,13 @@ struct FieldsView: View {
         Toggle(
             label ?? FormSchema.title(key),
             isOn: Binding(get: { fields.flag(key) }, set: { change.fields[key] = $0 ? "1" : "0" })
-        ).font(.ui(12))
+        ).font(.ui(Touch.size(12, 12.5)))
+    }
+    /// "LAN network" next to a field that holds the raw value "lan".
+    func meaning(_ key: String, _ value: String) -> String {
+        guard Touch.on, key.hasSuffix("_net") || key.hasSuffix(".network"), !value.isEmpty else { return "" }
+        let name = schema.label(key, value)
+        return name.caseInsensitiveCompare(value) == .orderedSame ? "" : name
     }
     @ViewBuilder func field(_ key: String, placeholder: String = "") -> some View {
         if FormSchema.booleans.contains(key) {
@@ -297,6 +313,10 @@ struct FieldsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(FormSchema.title(key, in: kind)).font(.ui(12.5, .medium)).lineLimit(1)
+                    if !meaning(key, value).isEmpty {
+                        Spacer(minLength: 8)
+                        Text(meaning(key, value)).smallText().lineLimit(1)
+                    }
                 }
                 HStack(spacing: 4) {
                     if free || items.isEmpty {
@@ -373,8 +393,8 @@ struct FieldsView: View {
                         ).help(schema.label(key, value))
                             .accessibilityLabel(free ? "Suggestions" : schema.label(key, value))
                     }
-                }.padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(minHeight: 32).fieldSurface()
+                }.padding(.horizontal, Touch.size(10, 13)).frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(minHeight: Touch.size(32, 44)).fieldSurface()
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -418,5 +438,5 @@ private struct TemplateLabel: LabelStyle {
 }
 private struct EntryKind: ViewModifier {
     let text: Bool
-    func body(content: Content) -> some View { if text { content } else { content } }
+    func body(content: Content) -> some View { if text { content } else { content.technical() } }
 }

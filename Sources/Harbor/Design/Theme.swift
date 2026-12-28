@@ -40,7 +40,12 @@ extension Color {
     static var soft: Color { Look.shared.colors.soft }
     static var hair: Color { Look.shared.colors.hair }
     static let dim = dual(0x606B7C, 0xA3A3A8)
-    static let ink = dual(0x182235, 0xF5F5F7)
+    #if os(macOS)
+        static let ink = dual(0x182235, 0xF5F5F7)
+    #else
+        /// The system's own text color, so page titles, rows and cards all match.
+        static let ink = Color(uiColor: .label)
+    #endif
 }
 extension View {
     /// Content surface. Real glass is kept for controls and floating elements,
@@ -49,35 +54,40 @@ extension View {
         modifier(PanelSurface(inset: inset, radius: radius))
     }
     /// The backdrop behind every sheet.
-    func sheetSurface() -> some View { modifier(SheetSurface()) }
+    func sheetSurface(edge: Bool = false) -> some View { modifier(SheetSurface(edge: edge)) }
     func oledBackdrop() -> some View { modifier(OLEDBackdrop()) }
     func eyebrow() -> some View {
         font(.ui(10.5, .semibold)).tracking(0.7).textCase(.uppercase).foregroundStyle(Color.dim)
     }
     func titleFont(_ size: CGFloat = 17) -> some View {
-        font(.ui(size, .semibold)).tracking(-0.35).foregroundStyle(Color.ink)
+        // One size for every card title on iPhone and iPad.
+        let size = Touch.on && size < 18 ? 17 : size
+        return font(.ui(size, .semibold)).tracking(-0.35).foregroundStyle(Color.ink)
     }
     func smallText() -> some View { font(.ui(12)).foregroundStyle(Color.dim) }
     func inputStyle() -> some View {
-        textFieldStyle(.plain).padding(.horizontal, 10).frame(minHeight: 34)
+        textFieldStyle(.plain).padding(.horizontal, Touch.size(10, 13)).frame(minHeight: Touch.size(34, 44))
             .fieldSurface(Color.soft.opacity(0.75))
     }
 }
 extension View {
     /// The box around every text field, menu and choice in a form.
     func fieldSurface(_ fill: Color = .soft) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Touch.size(10, 12), style: .continuous)
         return background(fill, in: shape).overlay(shape.strokeBorder(Color.hair.opacity(0.8)))
     }
 }
 struct SheetSurface: ViewModifier {
+    /// A full-height phone sheet needs no outline. Windows and half-height sheets do.
+    var edge: Bool
+    @Environment(\.handset) private var handset
     @AppStorage(Theme.key) private var style = Theme.standard
     @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
         content.background { Ambient(tone: .accent, strength: 0.6).ignoresSafeArea() }
             .overlay {
                 // Black on black needs an edge.
-                if style == Theme.oled.rawValue && scheme == .dark {
+                if (edge || !handset) && style == Theme.oled.rawValue && scheme == .dark {
                     ConcentricRectangle(corners: .concentric(minimum: 16), isUniform: true)
                         .stroke(Color.white.opacity(0.09), lineWidth: 1).ignoresSafeArea().allowsHitTesting(false)
                 }
@@ -90,10 +100,11 @@ struct PanelSurface: ViewModifier {
     var inset: CGFloat
     var radius: CGFloat
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        // iPhone and iPad cards share one corner and one margin.
+        let shape = RoundedRectangle(cornerRadius: Touch.size(radius, Touch.card), style: .continuous)
         let dark = scheme == .dark
         let oled = dark && style == Theme.oled.rawValue
-        content.padding(inset)
+        content.padding(inset == 0 ? 0 : Touch.size(inset, Touch.inset))
             // The shadow belongs to the shape alone. On the whole card it would be drawn again for every changed number.
             .background {
                 shape.fill(oled ? OLED.card : dark ? Color.white.opacity(0.055) : Color.white.opacity(0.78))
@@ -135,11 +146,16 @@ extension View {
     func glazed<S: InsettableShape>(_ glass: Glass = .regular, in shape: S, fill: Color = OLED.card) -> some View {
         modifier(Glazed(glass: glass, shape: shape, fill: fill))
     }
+    /// For menus that are a circle on a phone and a labelled button elsewhere.
     func menuGlass(round: Bool) -> some View { menuStyle(.button).buttonStyle(MenuGlass(round: round)) }
     /// In the front window the Mac fills a glass button with the tint around it, which makes every
     /// secondary button as loud as the main one. Without a tint it stays clear glass.
     @ViewBuilder func clearGlass() -> some View {
-        tint(nil)
+        #if os(macOS)
+            tint(nil)
+        #else
+            self
+        #endif
     }
     func roundGlass() -> some View { buttonStyle(RoundGlass()) }
 }
@@ -153,10 +169,10 @@ private struct OLEDButton: ButtonStyle {
     var circle = false
     func makeBody(configuration: Configuration) -> some View {
         let large = size == .large
-        let height: CGFloat = (large ? 30 : 24)
+        let height: CGFloat = Touch.on ? (large ? (circle ? 44 : 50) : 36) : (large ? 30 : 24)
         configuration.label.lineLimit(1).foregroundStyle(text ?? (configuration.role == .destructive ? Color.coral : Color.accent))
             .opacity(enabled ? 1 : 0.4)
-            .padding(.horizontal, circle ? 0 : 14)
+            .padding(.horizontal, circle ? 0 : Touch.size(14, large ? 20 : 14))
             .frame(maxWidth: sizing == .flexible ? .infinity : nil).frame(width: circle ? height : nil)
             .frame(minHeight: height).background(enabled ? fill : fill.mix(with: .black, by: 0.6), in: Capsule())
             .brightness(configuration.isPressed ? 0.07 : 0).contentShape(Capsule())
@@ -167,7 +183,7 @@ struct MenuGlass: ButtonStyle {
     let round: Bool
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.fontWeight(.medium).foregroundStyle(round ? Color.ink : Color.accent).lineLimit(1)
-            .padding(.horizontal, round ? 0 : 16).frame(width: round ? 30 : nil).frame(height: 30)
+            .padding(.horizontal, round ? 0 : 16).frame(width: round ? Touch.size(30, 44) : nil).frame(height: Touch.size(30, 44))
             .contentShape(Capsule()).glazed(.regular.interactive(), in: Capsule(), fill: OLED.control)
     }
 }
@@ -177,9 +193,9 @@ struct RoundGlass: PrimitiveButtonStyle {
     @Environment(\.colorScheme) private var scheme
     func makeBody(configuration: Configuration) -> some View {
         if style == Theme.oled.rawValue && scheme == .dark {
-            Button(configuration).buttonStyle(OLEDButton(text: .ink, circle: true)).controlSize(size)
+            Button(configuration).buttonStyle(OLEDButton(text: .ink, circle: true)).controlSize(Touch.on ? .large : size)
         } else {
-            Button(configuration).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(size).clearGlass()
+            Button(configuration).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(Touch.on ? .large : size).clearGlass()
         }
     }
 }
@@ -233,7 +249,7 @@ struct Primary: PrimitiveButtonStyle {
         let _ = accentHex
         let oled = style == Theme.oled.rawValue && scheme == .dark
         let fill = danger ? Color(red: 0.78, green: 0.19, blue: 0.28) : oled ? Color.accentButton : Color.accentFill
-        let size: ControlSize = .large
+        let size: ControlSize = Touch.on && !tall ? .regular : .large
         if oled {
             Button(configuration).buttonStyle(OLEDButton(fill: fill, text: .white)).controlSize(size).fontWeight(.semibold)
         } else {
@@ -247,7 +263,7 @@ struct Quiet: PrimitiveButtonStyle {
     @Environment(\.tall) private var tall
     var small = false
     func makeBody(configuration: Configuration) -> some View {
-        let size: ControlSize = small ? .small : .large
+        let size: ControlSize = small ? .small : Touch.on && !tall ? .regular : .large
         if style == Theme.oled.rawValue && scheme == .dark {
             Button(configuration).buttonStyle(OLEDButton()).controlSize(size).fontWeight(.medium)
         } else {
@@ -259,7 +275,7 @@ struct Quiet: PrimitiveButtonStyle {
 struct IconBox: View {
     let name: String
     var tint: Color = .accent
-    var size: CGFloat = 34
+    var size: CGFloat = Touch.size(34, 36)
     var body: some View {
         Image(systemName: name).symbolRenderingMode(.hierarchical)
             .font(.system(size: size * 0.46, weight: .semibold)).foregroundStyle(tint)
@@ -278,7 +294,7 @@ struct RowHover<Content: View>: View {
         content().frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 11).padding(.horizontal, 11)
             .background(
                 Color.pick(selected ? 0.16 : over ? 0.07 : 0),
-                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                in: RoundedRectangle(cornerRadius: Touch.size(13, 20), style: .continuous)
             )
             .padding(.horizontal, 5).padding(.vertical, 1).contentShape(Rectangle())
             .onHover { over = $0 }.animation(.easeOut(duration: 0.12), value: over)
@@ -294,16 +310,16 @@ struct SearchBox: View {
         let _ = accentHex
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.dim)
-            TextField(hint, text: $text).textFieldStyle(.plain).focused($focus)
+            TextField(hint, text: $text).textFieldStyle(.plain).technical().focused($focus)
             if !text.isEmpty {
                 Button("Clear", systemImage: "xmark.circle.fill") { text = "" }.labelStyle(.iconOnly).buttonStyle(
                     .plain)
-            } else {
+            } else if !Touch.on {
                 Text("⌘F").smallText()
             }
             Button("Find") { focus = true }.keyboardShortcut("f").frame(width: 0, height: 0).opacity(0)
                 .accessibilityHidden(true)
-        }.padding(.horizontal, 10).frame(minHeight: 34)
+        }.padding(.horizontal, Touch.size(10, 13)).frame(minHeight: Touch.size(34, 42))
             .background(Color.soft.opacity(0.75), in: Capsule())
             .overlay(Capsule().strokeBorder(focus ? Color.accent : Color.hair.opacity(0.8)))
     }
@@ -330,8 +346,8 @@ struct Notice: View {
             Text(message).font(.ui(12)).lineSpacing(2).textSelection(.enabled).fixedSize(
                 horizontal: false, vertical: true)
             Spacer(minLength: 0)
-        }.padding(12).background(
-            tint.opacity(0.09), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }.padding(Touch.size(12, 14)).background(
+            tint.opacity(0.09), in: RoundedRectangle(cornerRadius: Touch.size(14, 18), style: .continuous))
     }
 }
 enum Format {

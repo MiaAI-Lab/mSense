@@ -1,19 +1,21 @@
 ![mSense: your OPNsense firewall, as a native Mac app](Artwork/hero.png)
 
-# mSense: a native Mac app for your OPNsense firewall
+# mSense: a native Mac, iPhone and iPad app for your OPNsense firewall
 
-See and manage your [OPNsense](https://opnsense.org) firewall from your Mac. Built with SwiftUI and Liquid Glass, with no third-party dependencies.
+See and manage your [OPNsense](https://opnsense.org) firewall from your Mac, iPhone or iPad. Free and open source, all of it. Built with SwiftUI and Liquid Glass, with no third-party dependencies.
 
 mSense is an independent project. It is not affiliated with or endorsed by OPNsense or Deciso B.V.
 
 - [What it does](#what-it-does)
 - [Screenshots](#screenshots)
 - [Requirements](#requirements)
-- [Install](#install)
+- [Install on a Mac](#install-on-a-mac)
+- [Install on an iPhone or iPad](#install-on-an-iphone-or-ipad)
 - [Connect your firewall](#connect-your-firewall)
 - [Make changes safely](#make-changes-safely)
 - [Ask AI](#ask-ai)
 - [Using mSense](#using-msense)
+- [On iPhone and iPad](#on-iphone-and-ipad)
 - [Privacy and security](#privacy-and-security)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
@@ -30,6 +32,8 @@ mSense is an independent project. It is not affiliated with or endorsed by OPNse
 - **VPN:** set up WireGuard, add devices with a QR code, or import a provider's `.conf` file.
 - **Updates:** see new OPNsense releases with their notes, and install them from the app.
 - **Several firewalls:** keep them all in one app and switch with a click.
+- **Widgets and alerts on iPhone and iPad:** your network on the Home Screen and Lock Screen, and a notification when something is wrong.
+- **iPhone and iPad with your Mac:** scan a code to bring your firewalls over and to use the AI on your Mac.
 - **Legacy rules:** a guided move from OPNsense's old rules to the new ones, with checks and a recovery copy.
 - **Everything else:** the OPNsense web interface is available inside the app.
 - **Your look:** OLED (true black) with silver by default. Light and dark themes and any accent color are in Settings.
@@ -51,16 +55,27 @@ All of them show the built-in sample data.
 | **Settings** | **Light theme** |
 | ![Settings with themes and accent colors](Previews/Settings.png) | ![The overview in the light theme](Previews/Light.png) |
 
+### iPhone and iPad
+
+| Overview | Ask AI | Rules | Widget and alert |
+| --- | --- | --- | --- |
+| ![The overview on an iPhone](Previews/iPhone-Overview.png) | ![Ask AI suggesting a rule on an iPhone](Previews/iPhone-AskAI.png) | ![Firewall rules on an iPhone](Previews/iPhone-Rules.png) | ![A widget and an alert on the Home Screen](Previews/iPhone-Widget.png) |
+
+| iPad | iPhone Duo |
+| --- | --- |
+| ![The overview on an iPad](Previews/iPad.png) | ![The overview on the inside screen of an iPhone Duo](Previews/iPhoneDuo.png) |
+
 ## Requirements
 
 | | |
 | --- | --- |
 | Mac | macOS 26 or later. Apple silicon or Intel. Tested on Apple silicon. |
+| iPhone and iPad | iOS 26 or iPadOS 26 or later. You need a Mac with Xcode 27.1 or later to install the app. |
 | Firewall | OPNsense 26.1 is recommended. Other releases may lack some features, such as the timed undo. |
 
-## Install
+## Install on a Mac
 
-1. Download **mSense-1.0.0.dmg** from the [latest release](https://github.com/MiaAI-Lab/mSense-opnsense-mac-app/releases/latest).
+1. Download the DMG from the [latest release](https://github.com/MiaAI-Lab/mSense-opnsense-mac-app/releases/latest).
 2. Open it and drag **mSense** to **Applications**.
 3. Open mSense from Applications.
 
@@ -72,7 +87,49 @@ The app opens with sample data, so you can look around and practice changes befo
 
 **To uninstall:** forget each firewall in **Settings**, then delete the app. Remove the API key on OPNsense too.
 
+## Install on an iPhone or iPad
+
+The app isn't in the App Store. You install it from your Mac with Xcode, which takes about ten minutes the first time. A free Apple Account is enough.
+
+1. Install **Xcode** 27.1 or later from the App Store and open it once. When it asks which platforms to install, include **iOS**.
+2. In Xcode, open **Settings → Accounts** and sign in with your Apple Account.
+3. In **Terminal**, get the code and make your settings file:
+
+   ```sh
+   git clone https://github.com/MiaAI-Lab/mSense-opnsense-mac-app.git
+   cd mSense-opnsense-mac-app
+   cp iOS/Local.xcconfig.example iOS/Local.xcconfig
+   open -e iOS/Local.xcconfig
+   ```
+
+4. Change `com.yourname.msense` to an ID of your own, using only letters, digits, dots and hyphens. Apple gives each ID to one team only, so the example itself won't work. Save the file.
+5. Open the project:
+
+   ```sh
+   open iOS/HarboriOS.xcodeproj
+   ```
+
+   The project keeps its original internal name, Harbor.
+6. Click **HarboriOS** at the top of the list on the left. Under **Signing & Capabilities**, choose your team for the target **Harbor**, and again for **HarborWidgets**.
+7. Connect the iPhone or iPad with a cable, unlock it, and trust the Mac if it asks. Choose the device at the top of the Xcode window and press **Run** (**⌘R**).
+8. The first time, the device needs two permissions. Then press **Run** again.
+   - Turn on **Settings → Privacy & Security → Developer Mode**. The device restarts.
+   - If the app won't open, trust yourself as its developer under **Settings → General → VPN & Device Management**.
+9. Allow local network access when mSense asks.
+
+With a **free Apple Account**, the app stops opening after seven days. Connect the device and press **Run** to renew it. Your firewalls and settings stay. With a paid Apple Developer membership it lasts up to a year.
+
+**To update:** run `git pull` in the same folder and press **Run**. Git leaves your settings file alone.
+
+**To skip step 6:** put your team ID in `iOS/Local.xcconfig` instead. Members find it at [developer.apple.com/account](https://developer.apple.com/account) under Membership details.
+
+**To look around without a device:** choose a simulator instead of a device and press **Run**. No team is needed.
+
+**To uninstall:** forget each firewall in **Settings**, then delete the app.
+
 ## Connect your firewall
+
+If your firewalls are already in mSense on your Mac, [pair the two](#pair-with-your-mac) instead. They come along by themselves.
 
 mSense signs in with an **API key**, never with your OPNsense password.
 
@@ -127,11 +184,11 @@ Most firewalls use a certificate they made themselves. mSense then shows its SHA
 
 mSense accepts only that certificate from then on. If it changes, check the new one before you confirm it.
 
-Finally, delete the downloaded key file and empty the Trash. The key is now in your Keychain.
+Finally, delete the downloaded key file and empty the Trash. The key is now in the Keychain of your device.
 
 ### More than one firewall
 
-Choose **Add** in **Settings**, or **Firewall → Add Firewall…** in the menu bar, and connect the next one the same way. Switch between them in the **Firewall** menu, or under the name at the bottom of the sidebar. The names can be changed in Settings.
+Choose **Add** in **Settings**, or **Firewall → Add Firewall…** in the Mac's menu bar, and connect the next one the same way. Switch between them in the **Firewall** menu, under the name at the bottom of the sidebar, or with the button at the top of the Overview on iPhone. The names can be changed in Settings.
 
 - Each firewall needs its own address. Two at the same address count as one.
 - You can't switch while a change waits for your confirmation or OPNsense is being updated.
@@ -161,6 +218,8 @@ mSense is agent-native: say what you want in plain words, and an AI you already 
 ### Guide
 
 No firewall at hand? Everything below also works in demo mode, with sample data.
+
+The guide shows the Mac. On iPhone and iPad it works the same, with your own model or with the AI on [your Mac](#pair-with-your-mac).
 
 **1. Choose your AI**
 
@@ -232,7 +291,7 @@ The card shows a check mark, and the change is on its page and in **Change Histo
 
 ### What is kept
 
-- The newest 100 conversations for each firewall are saved on your Mac only. mSense doesn't encrypt them, and leaves them out of Time Machine backups.
+- The newest 100 conversations for each firewall are saved on your device only. mSense doesn't encrypt them itself, and leaves them out of backups.
 - Delete one or all of them from the clock button. **Forget firewall** deletes them too.
 
 AI makes mistakes. Read each suggestion before you apply it, above all one that allows traffic.
@@ -248,7 +307,7 @@ AI makes mistakes. Read each suggestion before you apply it, above all one that 
 ### VPN
 
 - A checklist opens the firewall rules a VPN needs in the normal editor, so you review each one.
-- Device keys are made on your Mac, shown once and not stored in mSense.
+- Device keys are made on your device, shown once and not stored in mSense.
 - An imported file that covers all internet traffic is added without rerouting your network.
 - OpenVPN and IPsec are set up in the OPNsense console.
 
@@ -256,7 +315,7 @@ AI makes mistakes. Read each suggestion before you apply it, above all one that 
 
 A card shows when new OPNsense software is available. Installing always asks first and may restart the firewall. While it is open, mSense asks the firewall to look for updates once a day. You can turn that off in the update window.
 
-### Keyboard shortcuts
+### Keyboard shortcuts on the Mac
 
 | | |
 | --- | --- |
@@ -270,12 +329,46 @@ A card shows when new OPNsense software is available. Installing always asks fir
 | **⌘,** | Settings |
 | **Esc** | Close the details |
 
+## On iPhone and iPad
+
+iPhone uses tabs. iPad uses the sidebar and details of the Mac app. On iPhone Duo the outside screen uses tabs, and on the inside screen a list and its details meet at the fold.
+
+### Pair with your Mac
+
+Claude, Gemini and ChatGPT run through tools that only exist on a Mac. Pair the two, and Ask AI on your iPhone or iPad uses the ones on your Mac, with your own subscription. Pairing also brings over the firewalls that are saved on the Mac.
+
+1. On the Mac, open mSense, go to **Settings** and press **Pair** at the top. A code appears.
+2. On the iPhone or iPad, go to **Settings**, tap **Pair** at the top and scan the code.
+
+> [!NOTE]
+> The Mac needs mSense 1.1 or later. Version 1.0.0 can't pair. If 1.1 isn't in the [releases](https://github.com/MiaAI-Lab/mSense-opnsense-mac-app/releases) yet, [build the Mac app yourself](#build-it-yourself).
+
+- The Mac has to be awake with mSense running, and both devices in the same network or VPN.
+- The connection is encrypted, and only devices you paired can use it.
+- **Remove Mac** in Ask AI ends the pairing. The firewalls it brought stay until you forget them.
+- Without a Mac, use your own model with its address.
+
+### Widgets
+
+Hold your finger on the Home Screen, tap **Edit → Add Widget** and choose mSense. There are widgets for the Home Screen and the Lock Screen: the state of your network, and a day of traffic. With several firewalls, hold a widget and tap **Edit Widget** to choose the one it shows.
+
+### Alerts
+
+Turn them on under **More → Alerts**, or in **Settings** on an iPad. They tell you about a lost internet connection, OPNsense updates, stopped services, new devices and a firewall that doesn't answer. They cover all your firewalls.
+
+Widgets and alerts read the firewall directly, without a server in between. So the device must be at home or on your VPN, and iOS decides when apps may check in the background. An alert can take a while.
+
+### Good to know
+
+- Each device stores its own connections.
+- Keep mSense open while a change waits for your confirmation.
+
 ## Privacy and security
 
-- The address, key and secret are stored in your Mac's Keychain. They are not synced.
+- The address, key and secret are stored in the Keychain of your device. They are not synced. Only pairing copies them, straight from your Mac to your iPhone or iPad, encrypted.
 - Away from home, connect through a VPN. Do not open the firewall's web interface to the internet.
 - mSense talks to your firewall, and to an AI only if you set one up and ask it something. It has no accounts, analytics or servers of its own.
-- Ask AI conversations are saved on your Mac only, until you delete them.
+- Ask AI conversations are saved on the device where you asked, until you delete them.
 - It requires HTTPS and refuses redirects.
 - The OPNsense console inside the app has its own sign-in. **End session** clears it from the app. Sign out in OPNsense to end it on the firewall too.
 - Exported configurations are not encrypted and contain secrets. Delete them when you no longer need them.
@@ -290,6 +383,10 @@ A card shows when new OPNsense software is available. Installing always asks fir
 | "Access denied" | Add the missing privilege from the table above. |
 | Cannot connect | Open the same address in a browser. Check that it starts with `https://` and has the right port. If macOS blocked it, allow mSense under **System Settings → Privacy & Security → Local Network**. |
 | macOS keeps asking for the Keychain | Choose **Always Allow**. If you build the app yourself, the question returns after a rebuild unless the app is signed with an Apple Development certificate. You can create one in Xcode under **Settings → Accounts → Manage Certificates**. |
+| Cannot connect from an iPhone or iPad | Allow local network access in the Settings app, under **Apps → mSense**. Away from home, connect through your VPN first. |
+| Xcode: "Failed to register bundle identifier" | Someone else has that ID. Choose another in `iOS/Local.xcconfig`. |
+| Xcode: "Signing requires a development team" | Choose your team for both **Harbor** and **HarborWidgets**. |
+| The iPhone app no longer opens | A free signature lasts seven days. Run the app from Xcode again. |
 | "Not installed" next to an AI | Install its command-line tool and open Ask AI again. mSense looks in the usual places, such as `~/.local/bin` and `/opt/homebrew/bin`. |
 | The AI needs you to sign in | Run the sign-in command from the table above in Terminal. |
 | Legacy rules are missing | They need `All pages`. |
@@ -303,6 +400,8 @@ To test a saved connection from Terminal, run this. It only reads, and prints co
 ## Development
 
 ### Build it yourself
+
+This is the Mac app. For iPhone and iPad, see [above](#install-on-an-iphone-or-ipad).
 
 You need Xcode 26 or later. Tested with Xcode 27.3. Install it from the App Store and open it once, so it can finish setting up. Then, in Terminal:
 
@@ -322,11 +421,14 @@ swift test                          # tests, no firewall needed
 open -n mSense.app --args --demo    # demo mode, ignores the saved connection
 ```
 
+For iPhone and iPad, choose a simulator in Xcode and press **⌘U**.
+
 The tests use made-up records and an OPNsense simulator in memory. The Swift package keeps its original internal name, Harbor.
 
 | Folder | Contents |
 | --- | --- |
-| `Sources/Harbor` | The app |
+| `Sources/Harbor` | The app, shared by Mac, iPhone and iPad |
+| `iOS` | The Xcode project for iPhone and iPad, and the widgets |
 | `Tests/HarborTests` | Tests and the firewall simulator |
 | `Artwork` | The icon, the script that draws it and the README image |
 

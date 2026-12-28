@@ -299,6 +299,7 @@ struct Sample: Identifiable {
             try keyring.write(list)
             sort(list)
             histories[id] = nil
+            Shelf.clear(item.address)
             ChatStore(item.address).erase()
             UserDefaults.standard.removeObject(forKey: Self.lastCheck(id))
             guard live, id == profile.id else { return }
@@ -508,6 +509,7 @@ struct Sample: Identifiable {
             self.error = error.localizedDescription
             return
         }
+        if let old { Shelf.clear(old.address) }
         enter(draft)
         rows.replace(data)
         legacyInventory = saved
@@ -518,6 +520,30 @@ struct Sample: Identifiable {
         record(started)
         learn()
         Task { await readUpdate() }
+    }
+    /// Adds the firewalls of a paired Mac. Those that are here already stay as they are.
+    /// They are kept also when they can't be reached right now, as the pairing code works only once.
+    /// Returns the new ones, and what went wrong with the open one.
+    func adopt(_ list: [Profile]) async -> (added: [Profile], issue: String?) {
+        if previewMode { await returnFromDemo() }
+        while busy { try? await Task.sleep(for: .milliseconds(80)) }
+        do {
+            var all = try keyring.read()
+            var added: [Profile] = []
+            for item in list where !all.contains(where: { $0.id == item.id }) {
+                all.append(item)
+                added.append(item)
+            }
+            // The login that works on the Mac helps out where the one here doesn't.
+            if live, !error.isEmpty, let better = list.first(where: { $0.id == profile.id }), better.login != profile.login {
+                await refresh(connecting: better)
+                if profile.login == better.login { all = [profile] + all.filter { $0.id != profile.id } }
+            }
+            if !added.isEmpty { try keyring.write(all) }
+            sort(all)
+            if !live { await restore() }
+            return (added, error.isEmpty ? nil : error)
+        } catch { return ([], error.localizedDescription) }
     }
     /// A refresh the user asked for.
     func reload() async {

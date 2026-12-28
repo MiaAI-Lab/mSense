@@ -112,12 +112,12 @@ struct LegacyBrowser: View {
     @State var filter = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
+            if !Touch.on { HStack {
                 Text("Copy a legacy rule").titleFont(20)
                 Spacer()
                 Button("Back") { ui.sheet = .migration }
                 Button("Done") { ui.sheet = nil }.keyboardShortcut(.cancelAction)
-            }
+            } }
             Notice(
                 message:
                     "Choose one original to open a disabled native draft. The original remains active if it was enabled. Review every field and the new sequence before saving. Avoid running overlapping rules.",
@@ -156,9 +156,10 @@ struct LegacyBrowser: View {
                             }.padding(.vertical, 6)
                         }
                     }
-                }.listStyle(.inset).scrollContentBackground(.automatic).clipShape(RoundedRectangle(cornerRadius: 10))
+                }.listStyle(.inset).scrollContentBackground(Touch.on ? .hidden : .automatic).clipShape(RoundedRectangle(cornerRadius: 10))
             }
-        }.padding(22).sheetFrame(650, 530).sheetSurface()
+        }.padding(Touch.size(22, 16)).sheetFrame(650, 530).sheetSurface()
+            .sheetBar("Copy a legacy rule") { ui.sheet = nil }
             .task {
                 defer { busy = false }
                 if model.live {

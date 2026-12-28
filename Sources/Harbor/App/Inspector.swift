@@ -88,10 +88,10 @@ struct Inspector: View {
             let items = rows.filter { !$0.1.isEmpty && $0.1 != "—" }
             VStack(spacing: 0) {
                 ForEach(items.indices, id: \.self) { i in
-                    if i > 0 { Divider().padding(.horizontal, 0) }
+                    if i > 0 { Divider().padding(.horizontal, Touch.size(0, 16)) }
                     CopyLine(label: items[i].0, value: items[i].1)
                 }
-            }.panel(6, radius: 16)
+            }.panel(Touch.on ? 0 : 6, radius: 16)
             DisclosureGroup {
                 VStack(alignment: .leading, spacing: 10) {
                     let keys = row.keys.sorted().filter {
@@ -100,15 +100,15 @@ struct Inspector: View {
                     ForEach(keys, id: \.self) { key in
                         if key != keys.first { Divider() }
                         HStack(alignment: .top, spacing: 12) {
-                            Text(FormSchema.title(key)).smallText().frame(width: 92, alignment: .leading)
+                            Text(FormSchema.title(key)).smallText().frame(width: Touch.size(92, 116), alignment: .leading)
                             Text(row[key] ?? "").font(.ui(12)).textSelection(.enabled)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .multilineTextAlignment(Touch.on ? .trailing : .leading)
+                                .frame(maxWidth: .infinity, alignment: Touch.on ? .trailing : .leading)
                         }
                     }
                 }.padding(.top, 12)
             } label: {
-                Text("All fields").foregroundStyle(Color.primary)
+                Text("All fields").foregroundStyle(Touch.on ? Color.ink : Color.primary)
             }.panel(14, radius: 16)
         }
     }
@@ -122,18 +122,19 @@ struct Inspector: View {
                     if section != .logs {
                         wide("Activity", "waveform.path.ecg") { ui.go(.logs, query: source) }
                     }
-                    wide("Find rules", "shield") { ui.go(.rules, query: source) }
+                    wide(Touch.on ? "Rules" : "Find rules", "shield") { ui.go(.rules, query: source) }
                 }
             }
         } else if let resource = section.resource, resource.editable(row) {
             VStack(spacing: 8) {
-                edit(resource)
+                if !Touch.on || section == .aliases { edit(resource) }
                 HStack(spacing: 8) {
+                    if Touch.on && section != .aliases { edit(resource) }
                     wide(row.isEnabled ? "Disable" : "Enable", "power") {
                         ui.edit(EditRequest(resource: resource, intent: row.isEnabled ? .disable : .enable, row: row))
                     }
                     if section == .aliases {
-                        wide("Find rules", "shield") { ui.go(.rules, query: row.field("name")) }
+                        wide(Touch.on ? "Rules" : "Find rules", "shield") { ui.go(.rules, query: row.field("name")) }
                     }
                 }
             }
@@ -180,14 +181,18 @@ struct CopyLine: View {
                 Spacer(minLength: 6)
                 Text(value).font(.ui(12.5, .medium)).monospacedDigit().multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)
-                if copied || true {
+                if copied || !Touch.on {
                     Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.ui(10))
                         .foregroundStyle(copied ? Color.lime : Color.dim).opacity(over || copied ? 1 : 0)
                         .accessibilityLabel(copied ? "Copied" : "")
                 }
-            }.padding(.horizontal, 8).padding(.vertical, 10).contentShape(Rectangle())
+            }.padding(.horizontal, Touch.size(8, 16)).padding(.vertical, Touch.size(10, 13)).contentShape(Rectangle())
         }.buttonStyle(.plain).onHover { over = $0 }.help("Copy \(label.lowercased())")
             .accessibilityHint("Copies this value")
+            #if os(iOS)
+            .contextMenu { Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(value) } }
+            .sensoryFeedback(.success, trigger: copied) { _, now in now }
+            #endif
             .task(id: copied) {
                 guard copied else { return }
                 try? await Task.sleep(for: .seconds(1.2))

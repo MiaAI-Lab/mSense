@@ -18,10 +18,13 @@ struct MigrationScreen:View {
     @State private var confirmTrial = false
     @State private var selectedArchive:URL?
     @State private var choosing = false
+    @State private var exported:URL?
+    @Environment(\.narrow) private var narrow
+    @Environment(\.handset) private var handset
     var archived:Bool {flow.copy != nil || flow.demo}
     var body:some View {
         VStack(spacing:0) {
-            HStack(spacing:12) {
+            if !Touch.on {HStack(spacing:12) {
                 IconBox(name:"arrow.left.arrow.right.square.fill",size:39)
                 VStack(alignment:.leading,spacing:3) {
                     Text(flow.demo ? "Rehearse a migration":"Migrate firewall rules").titleFont(20)
@@ -33,14 +36,14 @@ struct MigrationScreen:View {
                     .font(.ui(19)).foregroundStyle(Color.dim).keyboardShortcut(.cancelAction)
                     .disabled(flow.busy)
             }.padding(.horizontal,23).padding(.vertical,16).background(Color.tile.opacity(0.35))
-            Divider()
-            if ![.resume,.restore,.unlock].contains(flow.page) {progress.padding(.horizontal,25).padding(.top,15)}
+            Divider()}
+            if ![.resume,.restore,.unlock].contains(flow.page) {progress.padding(.horizontal,handset ? 16 : 25).padding(.top,Touch.size(15,8))}
             if !flow.error.isEmpty || !flow.result.isEmpty {
                 let text = flow.error.isEmpty ? flow.result : flow.error
                 let notice = Notice(message:text,icon:flow.error.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",tint:flow.error.isEmpty ? .lime:.coral)
                 Group {
-                    if text.count > 200 {ScrollView {notice}.frame(height:65)} else {notice}
-                }.padding(.horizontal,22).padding(.top,10)
+                    if text.count > 200 {ScrollView {notice}.frame(height:Touch.size(65,100))} else {notice}
+                }.padding(.horizontal,Touch.size(22,16)).padding(.top,10)
             }
             Group {
                 if flow.page == .review,let plan = flow.plan {
@@ -50,10 +53,11 @@ struct MigrationScreen:View {
                     else {EmptyCard(image:"shield",title:"Rule review unavailable",hint:"Refresh to reconnect and check the migration API.")}
                 } else {
                     ScrollViewReader {page in
-                        ScrollView {content.frame(maxWidth:670,alignment:.leading).padding(.vertical,4).padding(.horizontal,0).frame(maxWidth:.infinity)}
+                        ScrollView {content.frame(maxWidth:670,alignment:.leading).padding(.vertical,Touch.size(4,15)).padding(.horizontal,Touch.size(0,16)).frame(maxWidth:.infinity)}
+                            .onKeyboard {withAnimation {page.scrollTo("phrase",anchor:.bottom)}}
                     }
                 }
-            }.frame(maxWidth:.infinity,maxHeight:.infinity).padding(.horizontal,22).padding(.vertical,15)
+            }.frame(maxWidth:.infinity,maxHeight:.infinity).padding(.horizontal,Touch.size(22,0)).padding(.vertical,Touch.size(15,0))
                 .disabled(flow.busy)
         }.sheetActions {
             ActionBar(spacing:10) {
@@ -62,8 +66,11 @@ struct MigrationScreen:View {
                     Text(flow.taskLabel).smallText()
                     RowSpacer()
                 } else {actions}
-            }.padding(.horizontal,22).padding(.vertical,0).frame(minHeight:64).background(Color.tile.opacity(0.35))
+            }.padding(.horizontal,handset ? 16 : 22).padding(.vertical,Touch.size(0,10)).frame(minHeight:64).background(Touch.on ? Color.clear : Color.tile.opacity(0.35))
         }.sheetSurface()
+            .sheetBar(flow.demo ? "Rehearse a migration" : "Migrate firewall rules",
+                      flow.demo ? "17 sample rules · No connection" : model.address,
+                      closable:!flow.busy) {close()}
             .interactiveDismissDisabled(flow.busy)
              .task {
                 await flow.start(model)
@@ -121,7 +128,7 @@ struct MigrationScreen:View {
                         if i < flow.step || flow.page == .done {Image(systemName:"checkmark").foregroundStyle(.white).font(.system(size:11,weight:.bold))}
                         else {Text(String(i+1)).font(.system(size:11,weight:.bold)).foregroundStyle(i == flow.step ? Color.white:Color.dim)}
                     }
-                    Text(title).font(.ui(12, .semibold)).foregroundStyle(i <= flow.step ? Color.ink : Color.dim)
+                    if !narrow || i == flow.step {Text(title).font(.ui(12, .semibold)).foregroundStyle(i <= flow.step ? Color.ink : Color.dim)}
                 }.fixedSize().accessibilityElement(children:.ignore).accessibilityLabel("Step \(i+1), \(title)")
             }
         }
@@ -146,10 +153,10 @@ struct MigrationScreen:View {
             Button("Back"){flow.page = .review}.buttonStyle(Quiet())
             RowSpacer()
             if archived,let plan = flow.plan {
-                Button(flow.demo ? "Stage sample rules" : "Stage \(plan.count) disabled rules",systemImage:"square.stack.3d.up"){Task{await flow.stage(model)}}
+                Button(handset ? "Stage rules" : flow.demo ? "Stage sample rules" : "Stage \(plan.count) disabled rules",systemImage:"square.stack.3d.up"){Task{await flow.stage(model)}}
                     .buttonStyle(Primary()).disabled(!flow.consent.canStage(plan) || model.busy)
             } else {
-                Button("Save encrypted backup…",systemImage:"lock.doc"){saveBackup()}.buttonStyle(Primary())
+                Button(Touch.on ? "Save encrypted backup" : "Save encrypted backup…",systemImage:"lock.doc"){saveBackup()}.buttonStyle(Primary())
                     .disabled(password.clean.count < 12 || password != repeatPassword)
             }
         case .staged:
@@ -199,7 +206,7 @@ struct MigrationScreen:View {
         case .unlock:
             Button("Back"){flow.back()}.buttonStyle(Quiet())
             RowSpacer()
-            Button("Export recovery XML…",systemImage:"lock.open"){saveXML()}.buttonStyle(Primary(danger:true))
+            Button(Touch.on ? "Export recovery XML" : "Export recovery XML…",systemImage:"lock.open"){saveXML()}.buttonStyle(Primary(danger:true))
                 .disabled(selectedArchive == nil || password.isEmpty || !flow.confirmStart)
         }
     }
@@ -225,14 +232,27 @@ extension MigrationScreen {
     @ViewBuilder var content:some View {
         VStack(alignment:.leading,spacing:16) {
             if flow.page == .unlock {
-                heading("Unlock a recovery copy","lock.open","This works offline. " + ("mSense will ask where to save the unencrypted configuration."))
+                heading("Unlock a recovery copy","lock.open","This works offline. " + (Touch.on ? "mSense saves the unencrypted configuration to its own folder, where only this device can read it while unlocked." : "mSense will ask where to save the unencrypted configuration."))
                 HStack(spacing:12) {
                     Button("Choose backup…"){choosing = true}.buttonStyle(Quiet())
                     Text(selectedArchive?.lastPathComponent ?? "No backup selected").smallText().lineLimit(1)
                 }
-                SecureField("Recovery password",text:$password).inputStyle()
+                SecureField("Recovery password",text:$password).technical().inputStyle()
                 Notice(message:"The XML contains confidential settings, including credentials and private keys. Save it only to a private location on encrypted storage. Keep it out of email, chat and synced folders.",icon:"exclamationmark.triangle.fill",tint:.amber)
                 loneCheck("I understand this creates a plaintext configuration file.",$flow.confirmStart)
+                if let exported {
+                    VStack(alignment:.leading,spacing:12) {
+                        Label(exported.lastPathComponent,systemImage:"doc.text").fontWeight(.semibold)
+                        Text("Saved in Files under On My \(Touch.phone ? "iPhone" : "iPad") → mSense. Delete it here once you have used it.").smallText().fixedSize(horizontal:false,vertical:true)
+                        HStack {
+                            ShareLink(item:exported).buttonStyle(Quiet())
+                            Button("Delete copy",systemImage:"trash",role:.destructive) {
+                                do {try FileManager.default.removeItem(at:exported);self.exported = nil;flow.result = "The unencrypted copy was deleted."}
+                                catch {flow.error = error.localizedDescription}
+                            }.buttonStyle(Quiet())
+                        }
+                    }.frame(maxWidth:.infinity,alignment:.leading).panel()
+                }
             } else if flow.page == .resume {
                 heading("Check migration status","clock.arrow.circlepath","mSense found a local recovery record. Recheck compares the current and original backups in memory. It never repeats a write.")
                 if let j = flow.journal {
@@ -266,13 +286,13 @@ extension MigrationScreen {
                         VStack(alignment:.leading,spacing:12) {
                             Text("Create an encrypted recovery file").titleFont()
                             Text("Choose a new password of at least 12 characters and keep it separately. mSense cannot recover a lost password. Use Unlock backup to export the XML if you need it.").smallText().fixedSize(horizontal:false,vertical:true)
-                            SecureField("Recovery password",text:$password).inputStyle()
-                            SecureField("Repeat recovery password",text:$repeatPassword).inputStyle()
+                            SecureField("Recovery password",text:$password).technical().inputStyle()
+                            SecureField("Repeat recovery password",text:$repeatPassword).technical().inputStyle()
                             if !repeatPassword.isEmpty && password != repeatPassword {
                                 Text("The passwords don’t match.").foregroundStyle(Color.coral).font(.caption)
                             }
                         }.panel()
-                        Notice(message:"The backup includes the entire firewall configuration. " + ("Choose a private location on this Mac.") + " Saving it makes no firewall changes.")
+                        Notice(message:"The backup includes the entire firewall configuration. " + (Touch.on ? "The encrypted file is stored in mSense’s folder in the Files app. Share a copy to somewhere safe, because deleting mSense also deletes it." : "Choose a private location on this Mac.") + " Saving it makes no firewall changes.")
                     }
                     if archived {
                         confirmationList(plan,final:false)
@@ -318,7 +338,7 @@ extension MigrationScreen {
                 case .done:
                     heading(flow.demo ? "Rehearsal complete":"Your rules are ready","checkmark.shield.fill",flow.demo ? "Try editing and toggling these sample rules. Changes stay in demo mode." : "mSense verified all \(plan.count) saved rules and opened a new management connection. Recheck your services with fresh connections before ending the maintenance window.")
                     summary(plan.count,plan.active)
-                    Notice(message:"" + ("Click a rule to edit it.") + " Use its switch to review an enable or disable action, or choose New rule to add one.",icon:"cursorarrow.click.2",tint:.accent)
+                    Notice(message:"" + (Touch.phone ? "Tap a rule to see and edit it." : "Click a rule to edit it.") + " Use its switch to review an enable or disable action, or choose New rule to add one.",icon:"cursorarrow.click.2",tint:.accent)
                     if let j = flow.journal {recoveryInfo(j)}
                 default:EmptyView()
                 }
@@ -327,18 +347,18 @@ extension MigrationScreen {
     }
     func heading(_ name:String,_ icon:String,_ help:String) -> some View {
         HStack(alignment:.top,spacing:14) {
-            IconBox(name:icon,size:42)
+            IconBox(name:icon,size:Touch.size(42,48))
             VStack(alignment:.leading,spacing:7) {
-                Text(name).titleFont(22)
+                Text(name).titleFont(Touch.size(22,19))
                 Text(help).font(.ui(13)).foregroundStyle(Color.dim).fixedSize(horizontal:false,vertical:true)
             }
             Spacer(minLength:0)
         }
     }
     func summary(_ count:Int,_ enabled:Int) -> some View {
-        HStack(spacing:16) {
+        HStack(spacing:narrow ? 12:16) {
             ForEach([("Rules",count),("Enabled",enabled),("Disabled",count-enabled)],id:\.0) {pair in
-                HStack(spacing:9) {
+                HStack(spacing:narrow ? 5:9) {
                     Text(String(pair.1)).titleFont(23)
                     Text(pair.0).smallText()
                     Spacer(minLength:0)
@@ -371,7 +391,7 @@ extension MigrationScreen {
     }
     /// One switch gets the same card as a list of them on a touch screen.
     @ViewBuilder func loneCheck(_ text:String,_ on:Binding<Bool>) -> some View {
-        Toggle(text,isOn:on)
+        if Touch.on {Toggle(text,isOn:on).frame(maxWidth:.infinity,alignment:.leading).panel()} else {Toggle(text,isOn:on)}
     }
     func confirmationList(_ plan:MigrationPlan, final:Bool) -> some View {
         VStack(alignment:.leading,spacing:13) {
@@ -388,7 +408,11 @@ extension MigrationScreen {
 
 extension MigrationScreen {
     @ViewBuilder func revealButton(_ url:URL) -> some View {
-        Button("Show in Finder"){NSWorkspace.shared.activateFileViewerSelecting([url])}.buttonStyle(Quiet())
+        #if os(macOS)
+            Button("Show in Finder"){NSWorkspace.shared.activateFileViewerSelecting([url])}.buttonStyle(Quiet())
+        #else
+            ShareLink(item:url).buttonStyle(Quiet())
+        #endif
     }
     /// A new name every time, so an earlier recovery copy is never replaced.
     static func stamped(_ name:String,_ type:String) -> URL {
@@ -396,12 +420,16 @@ extension MigrationScreen {
         return URL.documentsDirectory.appending(path:name+"-"+stamp+"."+type)
     }
     func saveBackup() {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "mSense-"+Date().formatted(.iso8601.year().month().day())+".harborbackup"
-        panel.title = "Save encrypted recovery copy"
-        panel.message = "Choose a private location. Keep your recovery password separately."
-        panel.canCreateDirectories = true
-        guard panel.runModal() == .OK,let url = panel.url else {return}
+        #if os(macOS)
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = "mSense-"+Date().formatted(.iso8601.year().month().day())+".harborbackup"
+            panel.title = "Save encrypted recovery copy"
+            panel.message = "Choose a private location. Keep your recovery password separately."
+            panel.canCreateDirectories = true
+            guard panel.runModal() == .OK,let url = panel.url else {return}
+        #else
+            let url = Self.stamped("mSense","harborbackup")
+        #endif
         let secret = password
         password = ""
         repeatPassword = ""
@@ -417,11 +445,15 @@ extension MigrationScreen {
     }
     func saveXML() {
         guard let url = selectedArchive,flow.confirmStart else {return}
-        let panel = NSSavePanel()
-        panel.title = "Export unencrypted OPNsense configuration"
-        panel.message = "Choose a new file on encrypted storage. Existing files will be left untouched."
-        panel.nameFieldStringValue = "config-recovery.xml"
-        guard panel.runModal() == .OK,let target = panel.url else {return}
+        #if os(macOS)
+            let panel = NSSavePanel()
+            panel.title = "Export unencrypted OPNsense configuration"
+            panel.message = "Choose a new file on encrypted storage. Existing files will be left untouched."
+            panel.nameFieldStringValue = "config-recovery.xml"
+            guard panel.runModal() == .OK,let target = panel.url else {return}
+        #else
+            let target = Self.stamped("config-recovery","xml")
+        #endif
         let secret = password
         password = ""
         flow.confirmStart = false
@@ -435,7 +467,21 @@ extension MigrationScreen {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer {if scoped {url.stopAccessingSecurityScopedResource()}}
                     try RecoveryCopy.export(from:url,to:target,password:secret)
+                    #if os(iOS)
+                        do {
+                            // Readable only while the device is unlocked, and never part of a device backup.
+                            try FileManager.default.setAttributes([.protectionKey:FileProtectionType.complete],ofItemAtPath:target.path)
+                            var file = target
+                            var values = URLResourceValues()
+                            values.isExcludedFromBackup = true
+                            try file.setResourceValues(values)
+                        } catch {
+                            try? FileManager.default.removeItem(at:target)
+                            throw error
+                        }
+                    #endif
                 }.value
+                if Touch.on {exported = target}
                 flow.result = "Recovery XML exported. Keep this file private."
             } catch {flow.error = error.localizedDescription}
         }
@@ -444,6 +490,10 @@ extension MigrationScreen {
 
 private struct PhraseInput:ViewModifier {
     func body(content:Content) -> some View {
-        content
+        #if os(macOS)
+            content
+        #else
+            content.autocorrectionDisabled().textInputAutocapitalization(.characters)
+        #endif
     }
 }

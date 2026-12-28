@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Editor: View {
+    @Environment(\.handset) private var handset
     @Environment(Monitor.self) var model
     @Environment(Workspace.self) var ui
     let request: EditRequest
@@ -24,7 +25,14 @@ struct Editor: View {
         !model.live && request.resource == .rule
             || PolicyClient.usesTimer(resource: request.resource, version: model.firmware)
     }
-    var target: String { model.live ? model.profile.address : "Demo · local changes only" }
+    private var live: Bool {
+        #if DEBUG && os(iOS)
+            model.live || Shots.posing
+        #else
+            model.live
+        #endif
+    }
+    var target: String { live ? model.profile.address : "Demo · local changes only" }
     var isPending: Bool { revision != nil || demoPending }
     var title: String { request.intent.rawValue + " " + request.resource.rawValue }
     /// Matches the "New rule" button that opened it.
@@ -37,9 +45,11 @@ struct Editor: View {
         guard let change, let opened, !request.intent.direct else { return false }
         return change.fields != opened
     }
+    /// The system close button on iPhone and iPad. Asks first if something was typed.
+    var closable: Bool { !busy && (!isPending || expirationChecked) }
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            if !Touch.on { HStack(spacing: 12) {
                 IconBox(name: request.resource.section.icon, tint: .accent, size: 38)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(isPending ? "Verify your connection" : reviewing ? "Review change" : heading).titleFont(20)
@@ -58,17 +68,17 @@ struct Editor: View {
                     ).toggleStyle(HarborSwitch())
                 }
             }.padding(.horizontal, 24).padding(.vertical, 18)
-            Divider()
+            Divider() }
             if let reason = request.proposed, !isPending {
                 Notice(message: "Suggested by AI. " + reason, icon: "sparkle", tint: .amber)
-                    .padding(.horizontal, 22).padding(.top, 12)
+                    .padding(.horizontal, Touch.size(22, 16)).padding(.top, 12)
             }
             if request.legacySource != nil && !isPending {
                 Notice(
                     message:
                         "This creates a separate rule. Check the sequence and criteria. The original legacy rule is unchanged.",
                     tint: .amber
-                ).padding(.horizontal, 22).padding(.top, 10)
+                ).padding(.horizontal, Touch.size(22, 16)).padding(.top, 10)
             }
             if let binding = Binding($change) {
                 if isPending {
@@ -86,8 +96,9 @@ struct Editor: View {
                     hint: "Check API access or open OPNsense Console."
                 ).frame(maxHeight: .infinity)
             }
-            ErrorNotice(message: error).padding(.horizontal, 22)
+            if !Touch.on { ErrorNotice(message: error).padding(.horizontal, 22) }
         }.sheetActions { VStack(spacing: 0) {
+            if Touch.on { ErrorNotice(message: error, solid: true).padding(.horizontal, 16) }
             ActionBar {
                 if busy {
                     ProgressView().controlSize(.small)
@@ -102,7 +113,7 @@ struct Editor: View {
                         RowSpacer()
                         Button { Task { await restorePrevious() } } label: {
                             ViewThatFits(in: .horizontal) {
-                                Text("Restore previous rules")
+                                Text(Touch.on ? "Restore previous" : "Restore previous rules")
                                 Text("Restore")
                             }
                         }.buttonStyle(Quiet()).accessibilityLabel("Restore previous rules")
@@ -113,7 +124,9 @@ struct Editor: View {
                         }
                     }
                 } else {
-                    Button(staged ? "Close" : "Cancel") { close() }.keyboardShortcut(.cancelAction).buttonStyle(Quiet())
+                    if !Touch.on {
+                        Button(staged ? "Close" : "Cancel") { close() }.keyboardShortcut(.cancelAction).buttonStyle(Quiet())
+                    }
                     RowSpacer()
                     if change == nil {
                         Button("Open console") { ui.console("/") }.buttonStyle(Quiet())
@@ -128,7 +141,7 @@ struct Editor: View {
                                 confirmed = false
                             }.buttonStyle(Quiet())
                         }
-                        Button(model.live ? (timed ? "Apply with rollback" : "Save and apply") : "Apply in demo") {
+                        Button(live ? (timed ? "Apply with rollback" : "Save and apply") : "Apply in demo") {
                             Task { await apply() }
                         }.buttonStyle(Primary(danger: request.intent == .remove))
                             .disabled(model.writing || (model.live && !timed && !confirmed))
@@ -140,15 +153,18 @@ struct Editor: View {
                         }.buttonStyle(Primary()).keyboardShortcut(.return, modifiers: .command)
                     }
                 }
-            }.padding(.horizontal, 22).padding(.vertical, 16)
-        } }.sheetFrame(730, height).sheetSurface()
+            }.padding(.horizontal, handset ? 16 : 22).padding(.vertical, Touch.size(16, 10))
+        } }.sheetFrame(730, height).switches().sheetSurface()
+            .sheetBar(
+                isPending ? "Verify your connection" : reviewing ? "Review change" : heading, target, closable: closable
+            ) { if edited && !staged && !isPending { discarding = true } else { close() } }
             .alert("Discard your changes?", isPresented: $discarding) {
                 Button("Discard", role: .destructive) { close() }
                 Button("Keep editing", role: .cancel) {}
             } message: {
                 Text("What you entered will be lost.")
             }
-            .interactiveDismissDisabled(busy || isPending || change != nil)
+            .interactiveDismissDisabled(Touch.on ? busy || isPending || edited || staged : busy || isPending || change != nil)
             .task { if change == nil { await load() } }
             .task(id: started) {
                 guard let started else { return }
@@ -194,7 +210,7 @@ struct Editor: View {
                         : "Check that the intended traffic works and you can still reach the firewall. Keep the changes before the timer expires or OPNsense will attempt to restore the previous rules."
             )
             .multilineTextAlignment(.center).lineSpacing(3).frame(maxWidth: 475)
-            if !model.live { Badge(title: "Simulation · your firewall is untouched", tone: .amber) }
+            if !live { Badge(title: "Simulation · your firewall is untouched", tone: .amber) }
             Spacer()
         }.frame(maxWidth: .infinity, maxHeight: .infinity).padding(20)
     }

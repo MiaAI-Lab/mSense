@@ -181,15 +181,87 @@ final class ConsoleSession: NSObject, ObservableObject, WKNavigationDelegate, WK
             return
         }
         let name = (suggestedFilename as NSString).lastPathComponent
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = name
-        panel.message =
-            "Save a file from " + (origin.host ?? "OPNsense") + ". Configuration exports can contain secrets."
-        panel.begin { result in completionHandler(result == .OK ? panel.url : nil) }
+        #if os(macOS)
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = name
+            panel.message =
+                "Save a file from " + (origin.host ?? "OPNsense") + ". Configuration exports can contain secrets."
+            panel.begin { result in completionHandler(result == .OK ? panel.url : nil) }
+        #else
+            do {
+                let folder = Self.downloads.appending(path: UUID().uuidString)
+                try FileManager.default.createDirectory(
+                    at: folder, withIntermediateDirectories: true,
+                    attributes: [.protectionKey: FileProtectionType.completeUnlessOpen])
+                let file = folder.appending(path: name.isEmpty ? "download" : name)
+                saving[ObjectIdentifier(download)] = file
+                completionHandler(file)
+            } catch {
+                message = error.localizedDescription
+                completionHandler(nil)
+            }
+        #endif
     }
+    #if os(iOS)
+        /// Downloads wait here only until the share sheet closes.
+        static let downloads = URL.temporaryDirectory.appending(path: "Console", directoryHint: .isDirectory)
+        private var saving: [ObjectIdentifier: URL] = [:]
+        func downloadDidFinish(_ download: WKDownload) {
+            guard let file = saving.removeValue(forKey: ObjectIdentifier(download)) else { return }
+            let discard = { _ = try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+            guard let host = presenter() else {
+                discard()
+                return
+            }
+            let share = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+            share.completionWithItemsHandler = { _, _, _, _ in discard() }
+            share.popoverPresentationController?.sourceView = host.view
+            share.popoverPresentationController?.sourceRect = CGRect(
+                x: host.view.bounds.midX, y: host.view.bounds.midY, width: 1, height: 1)
+            host.present(share, animated: true)
+        }
+        private func presenter() -> UIViewController? {
+            var top = web?.window?.rootViewController
+            while let next = top?.presentedViewController { top = next }
+            return top
+        }
+        /// Every page dialog must be answered exactly once, even if it can't be shown.
+        private func ask(
+            _ text: String, input: String? = nil, cancel: Bool, answer: @escaping (Bool, String?) -> Void
+        ) {
+            guard let host = presenter() else {
+                answer(false, nil)
+                return
+            }
+            let box = UIAlertController(title: origin?.host ?? "OPNsense", message: text, preferredStyle: .alert)
+            if let input { box.addTextField { $0.text = input } }
+            if cancel { box.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer(false, nil) }) }
+            box.addAction(
+                UIAlertAction(title: "OK", style: .default) { [weak box] _ in answer(true, box?.textFields?.first?.text) })
+            host.present(box, animated: true)
+        }
+        func webView(
+            _ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+            initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void
+        ) { ask(message, cancel: false) { _, _ in completionHandler() } }
+        func webView(
+            _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+            initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void
+        ) { ask(message, cancel: true) { ok, _ in completionHandler(ok) } }
+        func webView(
+            _ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
+            initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void
+        ) { ask(prompt, input: defaultText ?? "", cancel: true) { ok, text in completionHandler(ok ? text ?? "" : nil) } }
+    #endif
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        #if os(iOS)
+            if let file = saving.removeValue(forKey: ObjectIdentifier(download)) {
+                try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+            }
+        #endif
         if (error as NSError).code != NSURLErrorCancelled { message = error.localizedDescription }
     }
+    #if os(macOS)
     func webView(
         _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping ([URL]?) -> Void
@@ -232,14 +304,24 @@ final class ConsoleSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         dialog.addButton(withTitle: "Cancel")
         completionHandler(dialog.runModal() == .alertFirstButtonReturn ? input.stringValue : nil)
     }
+    #endif
 }
 
-struct ConsoleHost: NSViewRepresentable {
-    let view: WKWebView
-    func makeNSView(context: Context) -> WKWebView { view }
-    func updateNSView(_ nsView: WKWebView, context: Context) {}
-}
+#if os(macOS)
+    struct ConsoleHost: NSViewRepresentable {
+        let view: WKWebView
+        func makeNSView(context: Context) -> WKWebView { view }
+        func updateNSView(_ nsView: WKWebView, context: Context) {}
+    }
+#else
+    struct ConsoleHost: UIViewRepresentable {
+        let view: WKWebView
+        func makeUIView(context: Context) -> WKWebView { view }
+        func updateUIView(_ uiView: WKWebView, context: Context) {}
+    }
+#endif
 struct ConsoleView: View {
+    @Environment(\.handset) private var handset
     @ObservedObject var browser: ConsoleSession
     @Environment(Monitor.self) var model
     @Environment(Workspace.self) var ui
@@ -251,7 +333,7 @@ struct ConsoleView: View {
         Group {
             if model.live {
                 VStack(spacing: 0) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: Touch.size(12, 18)) {
                         Button("Back", systemImage: "chevron.left") { browser.web?.goBack() }.labelStyle(.iconOnly)
                             .disabled(!browser.hasBack)
                         Button("Forward", systemImage: "chevron.right") { browser.web?.goForward() }.labelStyle(
@@ -265,10 +347,14 @@ struct ConsoleView: View {
                             ForEach(ConsoleRoute.choices.indices, id: \.self) { i in
                                 Button(ConsoleRoute.choices[i].0) { ui.console(ConsoleRoute.choices[i].1) }
                             }
+                            if handset {
+                                Divider()
+                                Button("End session", systemImage: "xmark.circle", role: .destructive) { end() }
+                            }
                         } label: {
-                            Text("Go to")
+                            if handset { Label("Go to", systemImage: "list.bullet").labelStyle(.iconOnly) } else { Text("Go to") }
                         }.fixedSize()
-                        Button("End session") { end() }
+                        if !handset { Button("End session") { end() } }
                     }.buttonStyle(.borderless).menuStyle(.borderlessButton).tint(Color.accent).padding(12)
                     if !browser.match.isEmpty {
                         HStack {
@@ -287,9 +373,9 @@ struct ConsoleView: View {
                     if !browser.message.isEmpty { Notice(message: browser.message, tint: .amber) }
                     if browser.loading { ProgressView().progressViewStyle(.linear).controlSize(.small) }
                     if let web = browser.web { ConsoleHost(view: web).id(ObjectIdentifier(web)) } else { Spacer() }
-                    Text(
+                    if !handset { Text(
                         "OPNsense web console  ·  Separate sign-in  ·  Changes here use the firewall’s own apply controls"
-                    ).smallText().padding(8)
+                    ).smallText().padding(8) }
                 }.task(id: ui.consoleID) {
                     browser.match = ui.findRule
                     browser.found = false

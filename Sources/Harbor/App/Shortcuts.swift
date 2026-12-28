@@ -16,9 +16,9 @@ struct QuickSearch: View {
     }
     var hits: [Hit] { Self.hits(query, model: model) }
     static func hits(_ query: String, model: Monitor) -> [Hit] {
-        var list = [Hit(section: .rules, name: "New firewall rule", hint: "⌘N", create: true)]
+        var list = [Hit(section: .rules, name: "New firewall rule", hint: Touch.on ? "Create" : "⌘N", create: true)]
         list += SectionID.groups.flatMap { $0.1 }.enumerated().map {
-            Hit(section: $1, name: $1.rawValue, hint: $0 < 9 ? "⌘\($0 + 1)" : "Go")
+            Hit(section: $1, name: $1.rawValue, hint: $0 < 9 && !Touch.on ? "⌘\($0 + 1)" : "Go")
         }
         guard !query.clean.isEmpty else { return list }
         list = list.filter { $0.name.localizedCaseInsensitiveContains(query.clean) }
@@ -39,7 +39,7 @@ struct QuickSearch: View {
         // Names that contain the words come before rows that only match in another field.
         let named = { (hit: Hit) in hit.name.localizedCaseInsensitiveContains(query.clean) }
         list = list.filter(named) + list.filter { !named($0) }
-        list.append(Hit(section: .overview, name: "Ask AI: " + query.clean, hint: "⌘J", ask: query.clean))
+        list.append(Hit(section: .overview, name: "Ask AI: " + query.clean, hint: Touch.on ? "Ask" : "⌘J", ask: query.clean))
         return list
     }
     func choose(_ item: Hit) { Self.open(item, ui: ui) }
@@ -59,7 +59,7 @@ struct QuickSearch: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass").font(.ui(19, .medium)).foregroundStyle(Color.dim)
-                TextField("Go to a page, device, rule or address", text: $query).textFieldStyle(.plain)
+                TextField("Go to a page, device, rule or address", text: $query).textFieldStyle(.plain).technical()
                     .font(.ui(20))
                     .focused($focus)
                     .onSubmit { if let selected, items.indices.contains(selected) { choose(items[selected]) } }
@@ -71,7 +71,7 @@ struct QuickSearch: View {
                         selected = max(0, (selected ?? 1) - 1)
                         return .handled
                     }
-                Button("Esc") { ui.palette = false }.keyboardShortcut(.cancelAction).buttonStyle(Quiet(small: true))
+                Button(Touch.on ? "Close" : "Esc") { ui.palette = false }.keyboardShortcut(.cancelAction).buttonStyle(Quiet(small: true))
             }.padding(18)
             Divider()
             ScrollViewReader { proxy in
@@ -97,7 +97,7 @@ struct QuickSearch: View {
                                     }
                                     Spacer()
                                     Text(item.hint).smallText()
-                                }.padding(.horizontal, 12).frame(height: 40).background(
+                                }.padding(.horizontal, 12).frame(height: Touch.size(40, 48)).background(
                                     selected == i ? Color.pick(0.2) : .clear,
                                     in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 ).contentShape(Rectangle())
@@ -112,6 +112,7 @@ struct QuickSearch: View {
     }
 }
 struct Guide: View {
+    private var narrow: Bool { Touch.phone }
     func tip(_ icon: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon).foregroundStyle(Color.accent).frame(width: 24)
@@ -121,30 +122,39 @@ struct Guide: View {
     @Environment(Workspace.self) var ui
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
-                AppMark()
-                Text("mSense for OPNsense").titleFont(22)
+            if !Touch.on {
+                HStack(spacing: 12) {
+                    AppMark()
+                    Text("mSense for OPNsense").titleFont(22)
+                }
             }
             Text(
                 "Use the native dashboard for monitoring and day-to-day changes. Open Console for the complete OPNsense interface, including plugins, backups and legacy settings."
             )
-            ForEach(
+            if narrow {
+                tip("hand.tap", "Tap a rule, device or gateway to see its details. Touch and hold it for quick actions.")
+                tip("arrow.down", "Pull down on any page to refresh it.")
+                tip("magnifyingglass", "Search finds pages, devices, rules and addresses.")
+                tip("doc.on.doc", "Tap a value to copy it.")
+            } else { ForEach(
                 [
                     ["Go anywhere", "⌘K"], ["Ask AI", "⌘J"], ["Jump to a page", "⌘1 – ⌘9"], ["New rule", "⌘N"], ["Filter a list", "⌘F"], ["Refresh", "⌘R"],
                     ["Settings", "⌘,"], ["Review changes", "⌘Return"],
                 ], id: \.self
             ) { pair in
                 LabeledContent(pair[0], value: pair[1])
-            }
+            } }
             Notice(
                 message:
                     "Changes to managed rules use timed confirmation on supported releases. Other operations may take effect immediately. Keep a current backup."
             )
-            HStack {
-                Button("Rule migration") { ui.sheet = .migration }.buttonStyle(Quiet())
-                Spacer()
-                Button("Done") { ui.sheet = nil }.keyboardShortcut(.defaultAction).buttonStyle(Primary())
+            if !Touch.on {
+                HStack {
+                    Button("Rule migration") { ui.sheet = .migration }.buttonStyle(Quiet())
+                    Spacer()
+                    Button("Done") { ui.sheet = nil }.keyboardShortcut(.defaultAction).buttonStyle(Primary())
+                }
             }
-        }.sheetFit(472, padding: 26, height: 440)
+        }.sheetFit(472, padding: 26, height: 440).sheetBar("mSense Guide") { ui.sheet = nil }
     }
 }

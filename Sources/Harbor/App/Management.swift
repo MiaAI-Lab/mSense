@@ -20,7 +20,7 @@ struct InspectorPanel: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if pushed == nil {
-                    HStack(alignment: .top) {
+                    HStack(alignment: Touch.on ? .center : .top) {
                     IconBox(name: mark.0, tint: mark.1, size: 44)
                     Spacer()
                     more(section, row).menuIndicator(.hidden).menuGlass(round: true).fixedSize().help("More actions")
@@ -48,7 +48,7 @@ struct InspectorPanel: View {
                         )
                         Button("Review migration", systemImage: "arrow.left.arrow.right.square") {
                             ui.reviewMigration(row)
-                        }.buttonStyle(Primary()).environment(\.tall, true)
+                        }.buttonStyle(Primary()).wideOnPhone().environment(\.tall, true)
                     } else {
                         Notice(message: "OPNsense manages automatic rules through the associated settings.")
                     }
@@ -71,6 +71,7 @@ struct InspectorPanel: View {
 }
 
 struct SystemView: View {
+    @Environment(\.narrow) private var narrow
     @Environment(Monitor.self) var model
     @Environment(Workspace.self) var ui
     var item: Row { model.rows[.system]?.first ?? [:] }
@@ -78,7 +79,7 @@ struct SystemView: View {
         VStack(alignment: .leading, spacing: 16) {
             Appliance(full: true).panel()
             UpdateBanner()
-            VStack(alignment: .leading, spacing: 14) {
+            if Touch.on { lines } else { VStack(alignment: .leading, spacing: 14) {
                 Text("System information").titleFont()
                 ForEach(["datetime", "boottime", "loadavg", "versions", "arc_frmt"], id: \.self) { key in
                     if let value = item[key] {
@@ -96,13 +97,13 @@ struct SystemView: View {
                     "Rule confirmation",
                     value: PolicyClient.usesTimer(resource: .rule, version: model.firmware)
                         ? "60-second rollback" : "Manual review")
-            }.panel()
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+            }.panel() }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: narrow ? 2 : 4), spacing: 10) {
                 Button("Updates", systemImage: "shippingbox") { ui.sheet = .firmware }.buttonStyle(Quiet())
                 Button("Backups", systemImage: "externaldrive") { ui.console("/diag_backup.php") }.buttonStyle(Quiet())
                 Button("Connection", systemImage: "gearshape") { ui.sheet = .settings }.buttonStyle(Quiet())
                 Button("Open console", systemImage: "macwindow") { ui.console("/") }.buttonStyle(Quiet())
-            }.buttonSizing(.flexible).environment(\.tall, false).frame(maxWidth: 640)
+            }.buttonSizing(.flexible).environment(\.tall, Touch.on).frame(maxWidth: narrow ? .infinity : 640)
         }
     }
     /// The same value rows as on every details page.
@@ -178,8 +179,10 @@ struct ServiceSheet: View {
     var title: String { action.rawValue.capitalized + " " + service.firstValue("description", "name") }
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(title + "?").titleFont(19)
-            Text(model.address).smallText()
+            if !Touch.on {
+                Text(title + "?").titleFont(19)
+                Text(model.address).smallText()
+            }
             Notice(
                 message:
                     "Service changes take effect immediately and may interrupt connectivity. There’s no automatic rollback.",
@@ -188,12 +191,14 @@ struct ServiceSheet: View {
             ActionBar {
                 if busy { ProgressView().controlSize(.small) }
                 RowSpacer()
-                Button("Cancel") { ui.sheet = nil }.keyboardShortcut(.cancelAction).buttonStyle(Quiet())
+                if !Touch.on {
+                    Button("Cancel") { ui.sheet = nil }.keyboardShortcut(.cancelAction).buttonStyle(Quiet())
+                }
                 Button(action.rawValue.capitalized) { Task { await run() } }.buttonStyle(
                     Primary(danger: action != .start)
                 ).disabled(!message.isEmpty)
             }
-        }.sheetFit(450, padding: 24, short: true)
+        }.sheetFit(450, padding: 24, short: true).sheetBar(title + "?", model.address, closable: !busy) { ui.sheet = nil }
             .disabled(busy).interactiveDismissDisabled(busy)
     }
     func run() async {

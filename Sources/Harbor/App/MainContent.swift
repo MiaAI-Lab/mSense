@@ -6,13 +6,32 @@ struct MainContent: View {
     /// A tab shows its own section, whichever one is active.
     var fixed: SectionID?
     @FocusState private var searching: Bool
+    @Environment(\.handset) private var handset
     var id: SectionID { fixed ?? ui.section }
-    static let searchPlace = SearchFieldPlacement.toolbar
+    #if os(macOS)
+        static let searchPlace = SearchFieldPlacement.toolbar
+    #else
+        static let searchPlace = SearchFieldPlacement.navigationBarDrawer(displayMode: .always)
+    #endif
     var body: some View {
         content.modifier(Measured())
     }
     @ViewBuilder var content: some View {
-        standard
+        #if os(iOS)
+            if id.filterable && !handset {
+                // The system leaves its own search field out on the inside screen of an iPhone Duo.
+                page.safeAreaBar(edge: .top) {
+                    FilterField(hint: "Filter " + id.rawValue.midSentence, text: Bindable(ui).query)
+                        .focused($searching)
+                }
+                .onChange(of: ui.findRequest) { searching = true }
+                .onChange(of: ui.inspected) { searching = false }
+            } else {
+                standard
+            }
+        #else
+            standard
+        #endif
     }
     @ViewBuilder private var standard: some View {
         if id.filterable {
@@ -26,13 +45,36 @@ struct MainContent: View {
     var page: some View { Page(id: id) }
 }
 
+#if os(iOS)
+    private struct FilterField: View {
+        @Environment(\.narrow) private var narrow
+        let hint: String
+        @Binding var text: String
+        var body: some View {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Color.dim).accessibilityHidden(true)
+                TextField(hint, text: $text).textFieldStyle(.plain).technical().submitLabel(.search)
+                if !text.isEmpty {
+                    Button("Clear filter", systemImage: "xmark.circle.fill") { text = "" }
+                        .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Color.dim)
+                        .frame(width: 34, height: 44).contentShape(Rectangle())
+                }
+            }
+            .padding(.leading, 15).padding(.trailing, 8).frame(minHeight: 44)
+            .glazed(.regular, in: .capsule, fill: OLED.control)
+            .padding(.horizontal, narrow ? 16 : 24).padding(.top, 6).padding(.bottom, 4)
+        }
+    }
+#endif
+
 private struct Page: View {
     /// Leaves the last row clear of the assistant's button.
     static let foot: CGFloat = 84
     @Environment(Monitor.self) var model
     @Environment(Workspace.self) var ui
+    @Environment(\.narrow) private var narrow
     let id: SectionID
-    var gutter: CGFloat { 24}
+    var gutter: CGFloat { narrow ? 16 : 24 }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -42,7 +84,7 @@ private struct Page: View {
                             message: (model.issues[id] ?? model.error)
                                 + (model.rows[id] != nil ? " Showing the last successful reading." : ""),
                             icon: "exclamationmark.triangle.fill", tint: .amber)
-                        Button("Try again") { Task { await model.reload() } }.buttonStyle(Quiet())
+                        Button("Try again") { Task { await model.reload() } }.buttonStyle(Quiet()).wideOnPhone()
                             .disabled(model.fetching)
                     }
                 }
@@ -61,6 +103,15 @@ private struct Page: View {
             }.gutter(gutter).padding(.bottom, Self.foot).padding(.top, 10).frame(maxWidth: 1480)
                 .frame(maxWidth: .infinity)
         }
+        #if os(iOS)
+        .refreshable { await model.reload() }
+        .scrollDismissesKeyboard(.immediately)
+        .overlay {
+            if narrow {
+                TitleFade(tone: model.health.level == .good ? .accent : model.health.tone, strength: 1, depth: 24)
+            }
+        }
+        #endif
         .scrollEdgeEffectStyle(.soft, for: .top)
         .safeAreaBar(edge: .top) {
             if id == .rules {
@@ -71,7 +122,7 @@ private struct Page: View {
                         items: [
                             .init(id: "", title: "All"), .init(id: "pass", title: "Passed"),
                             .init(id: "block", title: "Blocked"),
-                        ], selection: Bindable(ui).logFilter, fill: false)
+                        ], selection: Bindable(ui).logFilter, fill: narrow)
                     RowSpacer()
                 }.gutter(gutter).padding(.vertical, 8)
             }
@@ -93,8 +144,8 @@ struct LoadingRows: View {
                     }
                     Spacer()
                     Text("Status").smallText()
-                }.padding(14)
-                if i < 5 { Divider().padding(.leading, 62).padding(.trailing, 16) }
+                }.padding(Touch.size(14, 16))
+                if i < 5 { Divider().padding(.leading, Touch.rowText).padding(.trailing, 16) }
             }
         }.redacted(reason: .placeholder).panel(0)
             .accessibilityElement(children: .ignore).accessibilityLabel("Loading")

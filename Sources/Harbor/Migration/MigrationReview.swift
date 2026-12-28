@@ -7,12 +7,44 @@ struct MigrationReview:View {
     @State private var filter = ""
     @State private var flagged = false
     @State private var reading = false
+    @Environment(\.narrow) private var narrow
     var selected:MigrationItem? {plan.items.first(where:{$0.id == flow.selected})}
     var visible:[MigrationItem] {plan.items.filter { item in
         (!flagged || !item.issues.isEmpty || item.natMarker || item.scheduled) && item.fields.matches(filter)
     }}
     var body:some View {
-        wide.padding(.horizontal,0).padding(.vertical,0)
+        if narrow {phone} else {wide.padding(.horizontal,Touch.size(0,22)).padding(.vertical,Touch.size(0,15))}
+    }
+    /// One page that scrolls as a whole. Opening a rule replaces it, with a way back on top.
+    @ViewBuilder var phone:some View {
+        if reading,let selected {
+            VStack(alignment:.leading,spacing:0) {
+                Button("All rules",systemImage:"chevron.left"){reading = false}.buttonStyle(Quiet())
+                    .padding(.horizontal,16).padding(.vertical,12)
+                detail(selected)
+            }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
+        } else {
+            ScrollView {
+                VStack(alignment:.leading,spacing:16) {
+                    LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:14),count:2),spacing:14) {metrics}.panel()
+                    if !plan.issues.isEmpty {
+                        Notice(message:plan.issues.joined(separator:"\n"),icon:"exclamationmark.triangle.fill",tint:.coral)
+                    }
+                    verdict
+                    HStack(spacing:10) {
+                        SearchBox(text:$filter,hint:"Search saved rules")
+                        filterButton
+                    }
+                    LazyVStack(spacing:0) {
+                        ForEach(Array(visible.enumerated()),id:\.element.id) {index,item in
+                            if index > 0 {Divider().padding(.leading,41).padding(.trailing,16)}
+                            Button {flow.selected = item.id;reading = true} label:{ruleLine(item)}.buttonStyle(.plain)
+                        }
+                        if visible.isEmpty {EmptyCard(image:"magnifyingglass",title:"No matching rules",hint:"Try a shorter search or turn off the filter.")}
+                    }.padding(.vertical,6).panel(0)
+                }.padding(16)
+            }.scrollDismissesKeyboard(.immediately)
+        }
     }
     @ViewBuilder var metrics:some View {
         metric("Saved rules",plan.count,"square.stack.3d.up.fill",.iris)
@@ -94,7 +126,7 @@ struct MigrationReview:View {
     }
     func metric(_ name:String,_ count:Int,_ icon:String,_ tone:Color) -> some View {
         HStack(spacing:10) {
-            IconBox(name:icon,tint:tone,size:32)
+            IconBox(name:icon,tint:tone,size:Touch.size(32,36))
             VStack(alignment:.leading,spacing:2) {
                 Text(String(count)).titleFont(19).monospacedDigit()
                 Text(name).smallText()
@@ -104,18 +136,18 @@ struct MigrationReview:View {
     }
     func ruleLine(_ item:MigrationItem) -> some View {
         let r = item.fields
-        let checked = flow.selected == item.id
+        let checked = !narrow && flow.selected == item.id
         let tone:Color = !item.issues.isEmpty ? .coral : item.natMarker ? .amber : item.scheduled ? .ice : .accent
         return HStack(spacing:10) {
             Text(String(format:"%02d",item.id+1)).font(.ui(11, .medium, design: .monospaced)).foregroundStyle(Color.dim)
             VStack(alignment:.leading,spacing:4) {
                 Text(r.ruleTitle).font(.ui(13, .semibold)).lineLimit(1).foregroundStyle(Color.ink)
                 Text((item.enabled ? "On" : "Off") + "  ·  " + r.firstValue("action").capitalized + "  ·  " + model.displayInterface(r.ruleInterface))
-                    .font(.ui(11)).foregroundStyle(item.enabled ? Color.dim:Color.amber).lineLimit(1)
+                    .font(.ui(11)).foregroundStyle(item.enabled || Touch.on ? Color.dim:Color.amber).lineLimit(1)
             }.frame(maxWidth:.infinity,alignment:.leading)
             Image(systemName:!item.issues.isEmpty ? "exclamationmark.triangle.fill" : item.natMarker ? "link" : item.scheduled ? "clock" : plan.verified ? "checkmark.circle" : "chevron.right")
                 .foregroundStyle(tone).frame(width:18)
-        }.padding(.horizontal,10).padding(.vertical,9).contentShape(Rectangle())
+        }.padding(.horizontal,narrow ? 16:10).padding(.vertical,Touch.size(9,11)).contentShape(Rectangle())
             .background(checked ? Color.pick(0.14):.clear,in:RoundedRectangle(cornerRadius:9))
             .overlay(RoundedRectangle(cornerRadius:9).stroke(checked ? Color.pick(0.3):.clear))
             .accessibilityAddTraits(checked ? .isSelected:[])
@@ -148,7 +180,7 @@ struct MigrationReview:View {
                     Label(r.endpoint("source"),systemImage:"arrow.up.right").fontWeight(.medium)
                     Divider()
                     Label(r.endpoint("destination"),systemImage:"arrow.down.right").fontWeight(.medium)
-                }.frame(maxWidth:.infinity,alignment:.leading).padding(11).fieldSurface()
+                }.frame(maxWidth:.infinity,alignment:.leading).padding(Touch.size(11,14)).fieldSurface()
                 pair("Interface",model.displayInterface(r.ruleInterface))
                 pair("Direction",plan.schema.label("direction",r.firstValue("direction")))
                 pair("Sequence",r.field("sequence"))

@@ -5,13 +5,18 @@ struct Review: View {
     let change: Change
     let timed: Bool
     @Binding var confirmed: Bool
+    @Environment(\.narrow) private var narrow
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
-                    Badge(title: change.headline, tone: change.intent == .remove ? .coral : .accent)
+                    if !narrow { Badge(title: change.headline, tone: change.intent == .remove ? .coral : .accent) }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(change.title).titleFont(17).textSelection(.enabled)
+                        Text(change.title).titleFont(narrow ? 19 : 17).textSelection(.enabled)
+                        if narrow {
+                            Text(change.headline).font(.ui(12, .medium))
+                                .foregroundStyle(change.intent == .remove ? Color.coral : Color.dim)
+                        }
                     }
                     Spacer()
                     if change.intent != .remove {
@@ -51,16 +56,29 @@ struct Review: View {
                 }
                 if change.intent != .remove {
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack {
+                        if !narrow { HStack {
                             Text("Field").frame(width: 154, alignment: .leading)
                             if !change.intent.creating {
                                 Text("Current").frame(maxWidth: .infinity, alignment: .leading)
                             }
                             Text("Proposed").frame(maxWidth: .infinity, alignment: .leading)
-                        }.eyebrow()
+                        }.eyebrow() }
                         ForEach(change.displayKeys, id: \.self) { key in
-                            Divider()
-                            HStack(alignment: .top) {
+                            if !narrow || key != change.displayKeys.first { Divider() }
+                            if narrow {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(FormSchema.title(key, in: change.resource)).smallText()
+                                    let new = change.schema.label(key, change.fields[key] ?? "")
+                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                        if !change.intent.creating {
+                                            let old = change.schema.label(key, change.original[key] ?? "")
+                                            Text(old.isEmpty ? "Empty" : old).foregroundStyle(Color.dim)
+                                            Image(systemName: "arrow.right").font(.caption.weight(.bold)).foregroundStyle(Color.dim)
+                                        }
+                                        Text(new.isEmpty ? "Empty" : new).fontWeight(.medium).foregroundStyle(Color.accent)
+                                    }
+                                }.frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                            } else { HStack(alignment: .top) {
                                 Text(FormSchema.title(key, in: change.resource)).foregroundStyle(Color.dim).frame(
                                     width: 154, alignment: .leading)
                                 if !change.intent.creating {
@@ -69,11 +87,11 @@ struct Review: View {
                                 }
                                 Text(change.schema.label(key, change.fields[key] ?? "")).foregroundStyle(Color.accent)
                                     .fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading)
-                            }.textSelection(.enabled)
+                            }.textSelection(.enabled) }
                         }
                     }.panel(16)
                 }
-            }.padding(22)
+            }.padding(narrow ? 16 : 22)
         }
     }
 }

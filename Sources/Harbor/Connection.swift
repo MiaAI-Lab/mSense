@@ -78,12 +78,44 @@ struct Profile: Codable, Equatable, Identifiable {
         let changes: [String: Any] = [kSecValueData as String: try JSONEncoder().encode(Stored(list))]
         var result = SecItemUpdate(Self.query as CFDictionary, changes as CFDictionary)
         if result == errSecItemNotFound {
+            #if os(iOS)
+                result = Self.addShared(changes)
+                if result == errSecSuccess { return }
+            #endif
             var q = Self.query.merging(changes) { _, new in new }
             q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             result = SecItemAdd(q as CFDictionary, nil)
         }
         guard result == errSecSuccess else { throw Problem("Keychain could not save this connection.") }
     }
+    #if os(iOS)
+        /// Widgets and background checks read the login too, also while the device is locked.
+        /// It never leaves this device, and only mSense and its widgets can open it.
+        private static func addShared(_ data: [String: Any]) -> OSStatus {
+            var q = query.merging(data) { _, new in new }
+            q[kSecAttrAccessGroup as String] = Shelf.group
+            q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            return SecItemAdd(q as CFDictionary, nil)
+        }
+        /// Moves a login saved by an earlier version to where widgets can read it.
+        /// The old copy goes only after the new one was written.
+        static func share() {
+            var q = query
+            q[kSecReturnData as String] = true
+            q[kSecReturnAttributes as String] = true
+            q[kSecMatchLimit as String] = kSecMatchLimitAll
+            var found: CFTypeRef?
+            guard SecItemCopyMatching(q as CFDictionary, &found) == errSecSuccess, let items = found as? [[String: Any]],
+                !items.contains(where: { $0[kSecAttrAccessGroup as String] as? String == Shelf.group }),
+                let old = items.first, let data = old[kSecValueData as String] as? Data,
+                let group = old[kSecAttrAccessGroup as String] as? String,
+                addShared([kSecValueData as String: data]) == errSecSuccess
+            else { return }
+            var stale = query
+            stale[kSecAttrAccessGroup as String] = group
+            SecItemDelete(stale as CFDictionary)
+        }
+    #endif
     /// Forgets every firewall.
     static func forget() throws {
         let result = SecItemDelete(query as CFDictionary)

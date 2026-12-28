@@ -4,6 +4,7 @@ import SwiftUI
 struct UpdateBanner: View {
     @Environment(Monitor.self) private var model
     @Environment(Workspace.self) private var ui
+    @Environment(\.narrow) private var narrow
     var body: some View {
         if let run = model.run, run.active {
             card("arrow.triangle.2.circlepath", .ice, run.phase == .restarting ? "Your firewall is restarting" : "Updating your firewall",
@@ -28,12 +29,13 @@ struct UpdateBanner: View {
                 } else {
                     Button(action) { ui.sheet = .firmware }.buttonStyle(Quiet())
                 }
-            }.environment(\.tall, false)
+            }.wideOnPhone().environment(\.tall, narrow)
         }.panel(16)
     }
 }
 
 struct FirmwareSheet: View {
+    @Environment(\.handset) private var handset
     @Environment(Monitor.self) private var model
     @Environment(Workspace.self) private var ui
     @AppStorage(Monitor.daily) private var daily = true
@@ -44,24 +46,27 @@ struct FirmwareSheet: View {
     private var info: FirmwareInfo { model.update ?? FirmwareInfo() }
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                IconBox(name: "shippingbox", tint: .accent, size: 38)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Firewall software").titleFont(20)
-                    Text(model.address).smallText()
-                }
-                Spacer()
-            }.padding(.horizontal, 24).padding(.vertical, 18)
-            Divider()
+            if !Touch.on {
+                HStack(spacing: 12) {
+                    IconBox(name: "shippingbox", tint: .accent, size: 38)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Firewall software").titleFont(20)
+                        Text(model.address).smallText()
+                    }
+                    Spacer()
+                }.padding(.horizontal, 24).padding(.vertical, 18)
+                Divider()
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let run = model.run { progress(run) } else { status }
-                }.padding(.horizontal, 24).padding(.vertical, 18)
+                }.padding(.horizontal, Touch.size(24, 16)).padding(.vertical, Touch.size(18, 8))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .sheetActions { actions }
-        .sheetFrame(620, screenHeight(480, 640, margin: 120)).sheetSurface()
+        .sheetFrame(620, screenHeight(480, 640, margin: 120)).switches().sheetSurface()
+        .sheetBar("Firewall software", model.address) { close() }
         .task(id: info.target) {
             notes = nil
             guard info.available, !info.target.isEmpty else { return }
@@ -113,6 +118,7 @@ struct FirmwareSheet: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Text("Release notes aren’t available from the firewall for this version.").smallText()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }.panel()
             if !info.packages.isEmpty {
@@ -127,7 +133,7 @@ struct FirmwareSheet: View {
                                 Spacer(minLength: 8)
                                 Text(["upgrade", "downgrade"].contains(item.reason) ? item.old + " → " + item.new : item.reason.sentence)
                                     .smallText().monospacedDigit().lineLimit(1)
-                            }.padding(.vertical, 6)
+                            }.padding(.vertical, Touch.size(6, 9))
                         }
                     }
                 }.panel()
@@ -139,7 +145,7 @@ struct FirmwareSheet: View {
                     Text("Check every day").fontWeight(.medium)
                     Text("While mSense is open. Updates are never installed on their own.").smallText()
                 }.frame(maxWidth: .infinity, alignment: .leading)
-            }.toggleStyle(.switch)
+            }.switches().toggleStyle(.switch)
             if !info.checked.isEmpty {
                 Divider()
                 HStack {
@@ -192,7 +198,7 @@ struct FirmwareSheet: View {
                 }
                 if run.active { Button("Hide") { close() }.buttonStyle(Quiet()) } else { Button("Done") { close() }.buttonStyle(Primary()) }
             } else {
-                Button("Close") { close() }.keyboardShortcut(.cancelAction).buttonStyle(Quiet())
+                if !Touch.on { Button("Close") { close() }.keyboardShortcut(.cancelAction).buttonStyle(Quiet()) }
                 RowSpacer()
                 Button(model.checking ? "Checking…" : "Check now") { Task { await model.checkForUpdate() } }
                     .buttonStyle(Quiet()).disabled(model.checking)
@@ -201,6 +207,6 @@ struct FirmwareSheet: View {
                         .disabled(model.checking || model.writing)
                 }
             }
-        }.padding(.horizontal, 22).padding(.vertical, 16)
+        }.padding(.horizontal, handset ? 16 : 22).padding(.vertical, Touch.size(16, 10))
     }
 }

@@ -52,14 +52,16 @@ import XCTest
         await model.open("unknown")
         XCTAssertEqual(model.profile.title, "Home")
     }
-    func testSettingsFitTheScreen() async throws {
-        _ = NSApplication.shared
-        let model = await monitor((1...10).map { firewall($0) })
-        let host = NSHostingView(rootView: ConnectionSheet(model: model, draft: model.profile).environment(model).environment(Workspace()))
-        let screen = try XCTUnwrap(NSScreen.main, "Needs a display").visibleFrame.height
-        XCTAssertGreaterThan(host.fittingSize.height, 470)
-        XCTAssertLessThanOrEqual(host.fittingSize.height, max(480, screen - 70))
-    }
+    #if os(macOS)
+        func testSettingsFitTheScreen() async throws {
+            _ = NSApplication.shared
+            let model = await monitor((1...10).map { firewall($0) })
+            let host = NSHostingView(rootView: ConnectionSheet(model: model, draft: model.profile).environment(model).environment(Workspace()))
+            let screen = try XCTUnwrap(NSScreen.main, "Needs a display").visibleFrame.height
+            XCTAssertGreaterThan(host.fittingSize.height, 470)
+            XCTAssertLessThanOrEqual(host.fittingSize.height, max(480, screen - 70))
+        }
+    #endif
     func testNoSwitchDuringAChange() async {
         let model = await monitor([firewall(1), firewall(2)])
         model.writing = true
@@ -94,6 +96,24 @@ import XCTest
         await model.forget("127.0.0.1:2")
         XCTAssertFalse(model.live)
         XCTAssertTrue(saved.isEmpty && model.firewalls.isEmpty)
+    }
+    func testFromTheMac() async {
+        let model = await monitor([])
+        XCTAssertFalse(model.live)
+        var answer = await model.adopt([firewall(1), firewall(2)])
+        XCTAssertEqual(answer.added.count, 2)
+        XCTAssertNotNil(answer.issue, "Nothing answers there")
+        XCTAssertTrue(model.live)
+        XCTAssertEqual(model.profile.id, "127.0.0.1:1")
+        model.rename("127.0.0.1:2", "Mine")
+        var other = firewall(2, "Theirs")
+        other.key = "other"
+        answer = await model.adopt([firewall(3), other])
+        XCTAssertEqual(answer.added.map(\.id), ["127.0.0.1:3"])
+        XCTAssertEqual(model.profile.id, "127.0.0.1:1", "The open one stays open")
+        XCTAssertEqual(saved.map(\.id), ["127.0.0.1:1", "127.0.0.1:2", "127.0.0.1:3"])
+        XCTAssertEqual(saved[1].title, "Mine")
+        XCTAssertEqual(saved[1].key, "k2")
     }
     func testAFailedNewOneChangesNothing() async {
         let model = await monitor([firewall(1, "Home")])

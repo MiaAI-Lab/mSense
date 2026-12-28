@@ -1,3 +1,4 @@
+#if os(macOS)
 import Charts
 import SwiftUI
 
@@ -102,3 +103,4 @@ struct MenuExtra: View {
         if !blocked { action() }
     }
 }
+#endif

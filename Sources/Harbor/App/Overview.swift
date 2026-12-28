@@ -5,6 +5,7 @@ struct Overview: View {
     @Environment(Monitor.self) var model
     @Environment(Workspace.self) var ui
     @Environment(\.compact) var compact
+    @Environment(\.narrow) var narrow
     var gateways: [Row] { model.rows[.gateways] ?? [] }
     var services: [Row] { model.rows[.services] ?? [] }
     var rules: [Row] { model.customRules }
@@ -52,7 +53,7 @@ struct Overview: View {
             ui.inspect(.gateways, item)
         } label: {
             VStack(alignment: .leading, spacing: 13) {
-                HStack(spacing: 11) {
+                HStack(spacing: Touch.size(11, 14)) {
                     IconBox(name: "network", tint: Health.online(item) ? .lime : .amber)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.field("name")).fontWeight(.semibold)
@@ -81,29 +82,30 @@ struct Overview: View {
         Button {
             ui.go(target)
         } label: {
-            HStack(spacing: 13) {
-                IconBox(name: target.icon, tint: color, size: 42)
+            HStack(spacing: narrow ? 12 : 13) {
+                IconBox(name: target.icon, tint: color, size: narrow ? 36 : 42)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(amount.map(String.init) ?? "—")
                             .font(.ui(25, .semibold, design: .rounded)).monospacedDigit()
                             .foregroundStyle(Color.ink).contentTransition(.numericText())
-                        Text(label).font(.ui(13, .semibold)).foregroundStyle(Color.ink)
+                        if !narrow { Text(label).font(.ui(13, .semibold)).foregroundStyle(Color.ink) }
                     }
+                    if narrow { Text(label).font(.ui(13, .semibold)).foregroundStyle(Color.ink) }
                     Text(note).smallText()
                 }.lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
-            }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(RoundedRectangle(cornerRadius: 20))
+            }.padding(Touch.size(14, 16)).frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(RoundedRectangle(cornerRadius: Touch.size(20, Touch.card)))
         }.buttonStyle(.plain).modifier(TileSurface())
             .accessibilityElement(children: .combine)
     }
 }
 
-/// Glass on the Mac.
+/// Glass on the Mac. On iPhone and iPad the same card as everything below it.
 private struct TileSurface: ViewModifier {
     func body(content: Content) -> some View {
-        content.glazed(.regular.interactive(), in: .rect(cornerRadius: 20))
+        if Touch.on { content.panel(0) } else { content.glazed(.regular.interactive(), in: .rect(cornerRadius: 20)) }
     }
 }
 
@@ -112,17 +114,22 @@ struct HealthCard: View {
     @Environment(Monitor.self) var model
     @Environment(Workspace.self) var ui
     @AppStorage("auto") private var auto = true
+    @Environment(\.narrow) private var narrow
     private var live: Bool {
-        model.live
+        #if DEBUG && os(iOS)
+            model.live || Shots.posing
+        #else
+            model.live
+        #endif
     }
     var body: some View {
         let health = model.health
         Adaptive(spacing: 18) {
-            HStack(spacing: 18) {
+            HStack(spacing: narrow ? 14 : 18) {
             Image(systemName: health.icon).symbolRenderingMode(.hierarchical)
                 .font(.ui(34, .semibold)).foregroundStyle(health.tone)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 70, height: 70).glazed(.regular.tint(health.tone.opacity(0.16)), in: .circle)
+                .frame(width: narrow ? 60 : 70, height: narrow ? 60 : 70).glazed(.regular.tint(health.tone.opacity(0.16)), in: .circle)
             VStack(alignment: .leading, spacing: 6) {
                 Text(health.headline).font(.ui(25, .bold)).tracking(-0.5).foregroundStyle(Color.ink)
                 Text(health.detail).font(.ui(13.5)).foregroundStyle(Color.dim).lineLimit(3)
@@ -138,9 +145,9 @@ struct HealthCard: View {
                     }
                 }.font(.ui(12, .medium)).foregroundStyle(live && auto ? Color.dim : Color.amber)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: narrow ? 0 : 8)
             }
-            action(health).buttonSizing(.automatic).environment(\.tall, false)
+            action(health).buttonSizing(narrow ? .flexible : .automatic).environment(\.tall, narrow)
         }.padding(.vertical, 8)
     }
     @ViewBuilder func action(_ health: Health) -> some View {
@@ -246,6 +253,7 @@ struct Appliance: View {
 struct Traffic: View {
     @Environment(Monitor.self) var model
     @State private var range = 600
+    @Environment(\.narrow) private var narrow
     @AppStorage("auto") var auto = true
     var series: [Sample] {
         guard let last = model.samples.last else { return [] }
@@ -257,23 +265,33 @@ struct Traffic: View {
             Adaptive(spacing: 14) {
                 HStack(spacing: 14) {
                 Text("Traffic").titleFont()
-                if !model.interfaces.isEmpty {
+                if narrow { Spacer(minLength: 0) }
+                if narrow && !model.interfaces.isEmpty {
+                    Menu {
+                        interfacePicker.pickerStyle(.inline)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(current.map { $0.field("label") + " · " + $0.field("name") } ?? "Interface").lineLimit(1)
+                            Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                        }.font(.ui(12, .medium)).foregroundStyle(Color.accent).contentShape(Rectangle())
+                    }.accessibilityLabel("Interface")
+                } else if !model.interfaces.isEmpty {
                     interfacePicker.fixedSize().labelsHidden().help("Choose a network interface")
                 }
                 }
-                Spacer()
+                if !narrow { Spacer() }
                 GlassTabs(
                     items: [
                         .init(id: 60, title: "1 min"), .init(id: 300, title: "5 min"), .init(id: 600, title: "10 min"),
-                    ], selection: $range, fill: false)
+                    ], selection: $range, fill: narrow)
             }
-            HStack(spacing: 28) {
+            HStack(spacing: narrow ? 12 : 28) {
                 rate("Download", series.last?.incoming, .accent, "arrow.down.circle.fill")
-                    .frame(maxWidth: nil, alignment: .leading)
+                    .frame(maxWidth: narrow ? .infinity : nil, alignment: .leading)
                 rate("Upload", series.last?.outgoing, .upload, "arrow.up.circle.fill")
-                    .frame(maxWidth: nil, alignment: .leading)
-                Spacer(minLength: 0)
-                if let current {
+                    .frame(maxWidth: narrow ? .infinity : nil, alignment: .leading)
+                if !narrow { Spacer(minLength: 0) }
+                if !narrow, let current {
                     VStack(alignment: .trailing, spacing: 3) {
                         Text("Interface totals").smallText()
                         Text(
@@ -282,6 +300,14 @@ struct Traffic: View {
                         )
                         .font(.ui(12, .medium)).monospacedDigit()
                     }
+                }
+            }
+            if narrow, let current {
+                HStack {
+                    Text("Interface totals").smallText()
+                    Spacer()
+                    Text("↓ " + Format.bytes(current["received-bytes"]) + "   ↑ " + Format.bytes(current["sent-bytes"]))
+                        .font(.ui(12, .medium)).monospacedDigit()
                 }
             }
             if series.count > 1 {
@@ -329,9 +355,16 @@ private struct TrafficChart: View {
     let series: [Sample]
     let range: Int
     @State private var selection: Date?
+    @Environment(\.narrow) private var narrow
     var highlighted: Sample? {
         guard let selection else { return nil }
         return series.min { abs($0.id.timeIntervalSince(selection)) < abs($1.id.timeIntervalSince(selection)) }
+    }
+    /// Four even marks fit a phone, where automatic spacing leaves only one.
+    var ticks: [Date] {
+        guard narrow, let first = series.first?.id, let last = series.last?.id else { return [] }
+        let span = last.timeIntervalSince(first)
+        return [0.12, 0.37, 0.62, 0.87].map { first.addingTimeInterval(span * $0) }
     }
     var timeLabel: some AxisMark {
         AxisValueLabel(
@@ -373,7 +406,11 @@ private struct TrafficChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 6)) { _ in timeLabel }
+            if narrow {
+                AxisMarks(values: ticks) { _ in timeLabel }
+            } else {
+                AxisMarks(values: .automatic(desiredCount: 6)) { _ in timeLabel }
+            }
         }
         .chartXScale(range: .plotDimension(endPadding: 16))
         .chartXSelection(value: $selection).frame(height: 210)

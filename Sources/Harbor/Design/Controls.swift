@@ -13,12 +13,18 @@ struct HarborSwitch: ToggleStyle {
         } label: {
             HStack(spacing: 9) {
                 if !compact { configuration.label }
+                #if os(iOS)
+                // The system switch, shown only. The tap goes to the button around it.
+                Toggle("", isOn: .constant(configuration.isOn)).labelsHidden().toggleStyle(.switch)
+                    .tint(Color.accentFill).padding(.trailing, 2).allowsHitTesting(false).accessibilityHidden(true)
+                #else
                 ZStack(alignment: configuration.isOn ? .trailing : .leading) {
                     Capsule().fill(configuration.isOn ? AnyShapeStyle(Color.accentFill.gradient) : AnyShapeStyle(Color.dim.opacity(0.32)))
                         .frame(width: 40, height: 22)
                     Capsule().fill(.white).shadow(color: .black.opacity(0.2), radius: 2, y: 1)
                         .frame(width: 23, height: 18).padding(2)
                 }.animation(.snappy(duration: 0.2), value: configuration.isOn)
+                #endif
             }.contentShape(Rectangle())
         }.buttonStyle(.plain)
             .accessibilityLabel("Enabled")
@@ -99,8 +105,8 @@ struct GlassTabs<ID: Hashable>: View {
                         }
                     }.foregroundStyle(active ? Color.ink : Color.dim).lineLimit(1)
                         .fixedSize(horizontal: !fill, vertical: true).minimumScaleFactor(0.8)
-                        .padding(.horizontal, fill ? 4 : 12).frame(maxWidth: fill ? .infinity : nil)
-                        .frame(minHeight: 28)
+                        .padding(.horizontal, fill ? 4 : Touch.size(12, 14)).frame(maxWidth: fill ? .infinity : nil)
+                        .frame(minHeight: Touch.size(28, 36))
                         .background {
                             if active {
                                 Capsule().fill(Color.pick(0.18)).matchedGeometryEffect(id: "tab", in: space)

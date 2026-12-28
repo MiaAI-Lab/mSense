@@ -52,7 +52,11 @@ struct Accent: Equatable {
         nearPurple = saturation > 0.15 && abs(hue - 0.69) < 0.13
     }
     static func hex(_ color: Color) -> String? {
-        guard let c = NSColor(color).usingColorSpace(.sRGB) else { return nil }
+        #if os(macOS)
+            guard let c = NSColor(color).usingColorSpace(.sRGB) else { return nil }
+        #else
+            let c = UIColor(color)
+        #endif
         var (r, g, b): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
         c.getRed(&r, green: &g, blue: &b, alpha: nil)
         func clamp(_ v: CGFloat) -> Double { min(1, max(0, Double(v))) }
@@ -128,21 +132,29 @@ extension Color {
 
 struct AccentPicker: View {
     @AppStorage(Accent.key) private var hex = Accent.standard
+    @Environment(\.narrow) private var narrow
     var custom: Bool { !Accent.presets.contains { $0.hex == hex } }
     var body: some View {
-        HStack(spacing: 4) {
-            presets
-            Divider().frame(height: 20)
-            picker
+        if narrow {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 12) {
+                presets
+                picker
+            }
+        } else {
+            HStack(spacing: Touch.size(4, 2)) {
+                presets
+                Divider().frame(height: 20)
+                picker
+            }
         }
     }
     var presets: some View {
         ForEach(Accent.presets, id: \.hex) { preset in
             Button { hex = preset.hex } label: {
                 Circle().fill(Color(platform: Accent.RGB(hex: preset.hex)!.tone()).gradient)
-                    .frame(width: 20, height: 20).padding(3)
+                    .frame(width: Touch.size(20, 28), height: Touch.size(20, 28)).padding(Touch.size(3, 4))
                     .overlay { if hex == preset.hex { Circle().strokeBorder(Color.ink, lineWidth: 2) } }
-                    .frame(minHeight: nil).contentShape(Rectangle())
+                    .frame(minHeight: narrow ? 44 : nil).contentShape(Rectangle())
             }.buttonStyle(.plain).help(preset.name).accessibilityLabel(preset.name)
                 .accessibilityAddTraits(hex == preset.hex ? .isSelected : [])
         }
@@ -156,7 +168,7 @@ struct AccentPicker: View {
         ).labelsHidden().help("Pick any color").padding(3)
             .overlay {
                 if custom {
-                    RoundedRectangle(cornerRadius: 9).strokeBorder(Color.ink, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: Touch.size(9, 20)).strokeBorder(Color.ink, lineWidth: 2)
                 }
             }
     }

@@ -71,6 +71,7 @@ struct ResourcesList: View {
     @Environment(Monitor.self) var model
     @Environment(Workspace.self) var ui
     @Environment(\.compact) var compact
+    @Environment(\.narrow) var narrow
     let section: SectionID
     /// The icon a record has in its list, on its own page and in the inspector.
     static func icon(_ section: SectionID, _ row: Row) -> (String, Color) {
@@ -122,7 +123,7 @@ struct ResourcesList: View {
                                 .font(.ui(12, .medium))
                         }.menuStyle(.borderlessButton).fixedSize()
                     }
-                }.padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6)
+                }.padding(.horizontal, 16).padding(.top, Touch.size(12, 14)).padding(.bottom, 6)
                 if list.isEmpty {
                     EmptyCard(
                         image: section.icon, title: ui.query.isEmpty ? "Nothing here yet" : "No matches",
@@ -132,7 +133,7 @@ struct ResourcesList: View {
                 }
                 ForEach(list.indices, id: \.self) { index in
                     let row = list[index]
-                    if index > 0 { Divider().padding(.leading, section == .logs ? 16 : 62).padding(.trailing, 16) }
+                    if index > 0 { Divider().padding(.leading, section == .logs ? 16 : Touch.rowText).padding(.trailing, 16) }
                     RowHover(selected: isSelected(row)) {
                         HStack(spacing: 9) {
                             Button {
@@ -140,7 +141,7 @@ struct ResourcesList: View {
                             } label: {
                                 if section == .logs { logRow(row) } else { standardRow(row) }
                             }.buttonStyle(.plain)
-                            if section != .logs {
+                            if section != .logs && !narrow {
                                 Menu {
                                     ResourceMenu(section: section, row: row)
                                 } label: {
@@ -167,7 +168,7 @@ struct ResourcesList: View {
                 tally(passed, "passed", .lime)
                 tally(blocked, "blocked", .coral)
                 Spacer()
-                Text("Select an event to see details or draft a rule").smallText()
+                if !narrow { Text("Select an event to see details or draft a rule").smallText() }
             }
             if passed + blocked > 0 {
                 GeometryReader { area in
@@ -196,9 +197,12 @@ struct ResourcesList: View {
             IconBox(name: Self.icon(section, row).0, tint: Self.icon(section, row).1)
             VStack(alignment: .leading, spacing: 4) {
                 Text(section.title(row)).fontWeight(.semibold).lineLimit(1)
+                if narrow && section != .services && middle.0 != "—" {
+                    Text(middle.0).font(.ui(13)).monospacedDigit().lineLimit(1).truncationMode(.middle)
+                }
                 if !["", "—"].contains(secondary(row)) { Text(secondary(row)).smallText().lineLimit(1) }
             }.frame(maxWidth: .infinity, alignment: .leading)
-            if section != .services {
+            if section != .services && !narrow {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(middle.0).monospacedDigit().lineLimit(1).truncationMode(.middle)
                     if !middle.1.isEmpty { Text(middle.1).smallText().lineLimit(1) }
@@ -206,7 +210,7 @@ struct ResourcesList: View {
             }
             Badge(
                 title: state.0, tone: state.1, icon: state.1 == .lime || state.1 == .amber ? "circle.fill" : nil
-            ).fixedSize(horizontal: false, vertical: false).frame(width: compact ? 92 : 112, alignment: .trailing)
+            ).fixedSize(horizontal: narrow, vertical: false).frame(width: narrow ? nil : compact ? 92 : 112, alignment: .trailing)
         }.contentShape(Rectangle())
     }
     /// A best guess from the hostname, used only as decoration.
@@ -225,6 +229,21 @@ struct ResourcesList: View {
     }
     @ViewBuilder func logRow(_ row: Row) -> some View {
         let stamp = row.firstValue("__timestamp__", "timestamp")
+        if narrow {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Badge(title: row.field("action").capitalized, tone: row["action"] == "pass" ? .lime : .coral)
+                    Text(row.field("interface") + " · " + row.field("protoname", "protonum").uppercased()).font(.ui(13, .semibold))
+                    Spacer(minLength: 4)
+                    Text(stamp).monospacedDigit().smallText()
+                }.lineLimit(1)
+                Text(
+                    row.field("src") + " → " + row.field("dst")
+                        + (row.firstValue("dstport").isEmpty ? "" : " · " + row.field("dstport"))
+                ).font(.ui(13)).monospacedDigit().lineLimit(2)
+                Text(row.field("label", "reason")).smallText().lineLimit(1)
+            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        } else {
         HStack(spacing: 12) {
             Badge(title: row.field("action").capitalized, tone: row["action"] == "pass" ? .lime : .coral).frame(
                 width: 61, alignment: .leading)
@@ -242,6 +261,7 @@ struct ResourcesList: View {
             Text(stamp).monospacedDigit().smallText().lineLimit(compact ? 2 : 1)
                 .frame(maxWidth: compact ? 84 : 165, alignment: .trailing)
         }.contentShape(Rectangle())
+        }
     }
 }
 

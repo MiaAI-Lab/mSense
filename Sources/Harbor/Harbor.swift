@@ -1,10 +1,17 @@
 import SwiftUI
 
 @main struct Harbor: App {
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor(MacDelegate.self) private var delegate
+    #endif
     @State private var model = Monitor()
     @State private var ui = Workspace()
     @AppStorage("showHarborMenu") private var menu = false
+    #if os(iOS)
+        init() { Watcher.start() }
+    #endif
     var body: some Scene {
+        #if os(macOS)
         Window("mSense", id: "main") {
             Dashboard(model: model, ui: ui).frame(minWidth: 990, minHeight: 660)
         }.defaultSize(width: 1280, height: 840)
@@ -13,6 +20,11 @@ import SwiftUI
         MenuBarExtra("mSense", systemImage: "shield.lefthalf.filled", isInserted: $menu) {
             MenuExtra(model: model, ui: ui)
         }.menuBarExtraStyle(.window)
+        #else
+        WindowGroup { Dashboard(model: model, ui: ui).switches() }
+            .commands { HarborCommands(model: model, ui: ui) }
+            .backgroundTask(.appRefresh(Watcher.task)) { await Watcher.check() }
+        #endif
     }
 }
 
@@ -23,7 +35,11 @@ enum Sheet: Identifiable {
     case about
     case firmware
     case vpn(VPNTask)
+    /// Lets an iPhone or iPad use the AIs on the Mac.
+    case pairing
     case privacy
+    /// Notifications on iPhone and iPad.
+    case alerts
     var id: String {
         switch self {
         case .settings: "settings"
@@ -34,7 +50,9 @@ enum Sheet: Identifiable {
         case .about: "about"
         case .firmware: "firmware"
         case .vpn(let task): "vpn-" + task.id
+        case .pairing: "pairing"
         case .privacy: "privacy"
+        case .alerts: "alerts"
         }
     }
 }
@@ -48,6 +66,8 @@ enum Sheet: Identifiable {
         adding = true
         sheet = .settings
     }
+    /// Where to go once another firewall has opened, if not to the overview.
+    @ObservationIgnored var landing: SectionID?
     var palette = false
     var inspected: Inspected? { didSet { if let inspected { lastInspected = inspected } } }
     @ObservationIgnored var lastInspected: Inspected?
@@ -113,12 +133,25 @@ struct Dashboard: View {
     var ui: Workspace
     @State private var browser = ConsoleSession()
     @State private var assistant = Assistant()
+    /// The assistant is a sheet on a phone. That only changes while no review is open, so an iPhone Duo
+    /// can be folded and opened in the middle of one.
+    @State private var overlaid = false
     @AppStorage("auto") private var auto = true
     @AppStorage("harborStyle") var style = Theme.standard
     @AppStorage(Accent.key) private var accentHex = Accent.standard
     @State private var ready = false
     @State private var showNotice = false
     @Environment(\.accessibilityReduceMotion) private var still
+    #if os(iOS)
+        @Environment(\.horizontalSizeClass) private var widthClass
+        @Environment(\.scenePhase) private var phase
+        @State private var lifeline = Lifeline()
+        @State private var room = Room()
+        @State private var columns = NavigationSplitViewVisibility.automatic
+        var phone: Bool { widthClass == .compact }
+    #else
+        let phone = false
+    #endif
     var opening: some View {
         VStack(spacing: 16) {
             AppMark().scaleEffect(1.6).padding(14)
@@ -126,7 +159,66 @@ struct Dashboard: View {
             Text("Opening mSense…").smallText()
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-    var sidebar: some View { Sidebar().navigationSplitViewColumnWidth(min: 200, ideal: 224, max: 270) }
+    /// A list and its details share a small window evenly, without the sidebar. On an open iPhone Duo they meet at the fold.
+    var sidebarWidth: (CGFloat, CGFloat, CGFloat) {
+        #if os(iOS)
+            if room.bent { return (room.half, room.half, room.half) }
+        #endif
+        return (Touch.size(200, 250), Touch.size(224, 290), Touch.size(270, 340))
+    }
+    /// Quick search starts higher on a low screen, to leave space for the keyboard.
+    var searchTop: CGFloat {
+        #if os(iOS)
+            if room.size.height < 700 { return 16 }
+        #endif
+        return 70
+    }
+    /// Whether details sit in their own half of the window rather than in the system's side column,
+    /// which would slide over the list when space is short.
+    var halves: Bool {
+        #if os(iOS)
+            room.tight || room.bent
+        #else
+            false
+        #endif
+    }
+    #if os(iOS)
+        /// The sidebar until someone opens or closes it: beside the page on a large iPad, away while details need the space.
+        var resting: NavigationSplitViewVisibility {
+            if halves && (ui.inspected != nil || ui.assistant) { return .detailOnly }
+            return room.size.width >= 1000 ? .all : .automatic
+        }
+    #endif
+    @ViewBuilder var splitView: some View {
+        #if os(iOS)
+            NavigationSplitView(columnVisibility: $columns) { sidebar } detail: { detail }
+                .onChange(of: resting, initial: true) { _, new in
+                    withAnimation(still ? nil : .snappy) { columns = new }
+                }
+        #else
+            NavigationSplitView { sidebar } detail: { detail }
+        #endif
+    }
+    var sidebar: some View {
+        Sidebar().navigationSplitViewColumnWidth(min: sidebarWidth.0, ideal: sidebarWidth.1, max: sidebarWidth.2)
+    }
+    @ViewBuilder var shell: some View {
+        #if os(iOS)
+            if phone {
+                Group {
+                    if ready { PhoneShell(browser: browser) } else { opening.background { Ambient().ignoresSafeArea() } }
+                }.overlay(alignment: .bottom) {
+                    // Clear of the assistant's button as well.
+                    toast.padding(.bottom, 56).modifier(AboveTabs())
+                }
+            } else {
+                split
+            }
+        #else
+            split
+        #endif
+    }
+    var split: some View { splitView }
     var detail: some View {
             Group {
                 if !ready {
@@ -134,7 +226,11 @@ struct Dashboard: View {
                 } else if ui.section == .console {
                     ConsoleView(browser: browser)
                 } else {
-                    MainContent()
+                    #if os(iOS)
+                        Halves(room: room, split: halves && (ui.inspected != nil || ui.assistant && !overlaid))
+                    #else
+                        MainContent()
+                    #endif
                 }
             }
             .background {
@@ -150,34 +246,59 @@ struct Dashboard: View {
             .animation(still ? nil : .snappy(duration: 0.25), value: ui.assistant)
             .navigationTitle(ui.section.rawValue)
             .navigationSubtitle(ui.section.subtitle)
+            #if os(iOS)
+                // A large title would scroll away with either half.
+                .toolbarTitleDisplayMode(.inlineLarge)
+            #endif
             .toolbar { tools }
             .toolbarBackgroundVisibility(style == Theme.oled.rawValue ? .hidden : .automatic, for: Self.bar)
             .inspector(
+                // On iPhone and iPad only the close button ends it. The system would also close it while the window changes size.
                 isPresented: Binding(
-                    get: { ui.inspected != nil || ui.assistant },
-                    set: { if !$0 { ui.inspected = nil; ui.assistant = false } })
+                    get: { (ui.inspected != nil || ui.assistant && !overlaid) && !halves },
+                    set: { if !$0 && !Touch.on { ui.inspected = nil; ui.assistant = false } })
             ) {
                 SideColumn()
             }
     }
-    static let bar = ToolbarPlacement.windowToolbar
+    #if os(macOS)
+        static let bar = ToolbarPlacement.windowToolbar
+    #else
+        static let bar = ToolbarPlacement.navigationBar
+    #endif
     var body: some View {
-        NavigationSplitView { sidebar } detail: { detail }
+        shell
         .overlay {
-            if ui.palette {
+            if ui.palette && !phone {
                 ZStack(alignment: .top) {
                     Color.black.opacity(0.22).ignoresSafeArea().onTapGesture { ui.palette = false }
                         .accessibilityHidden(true)
-                    QuickSearch().padding(.top, 70).padding(.bottom, 12)
+                    QuickSearch().padding(.top, searchTop).padding(.bottom, 12)
                 }.transition(.opacity)
             }
         }
         .animation(still ? nil : .snappy(duration: 0.2), value: ui.palette)
         .tint(Color.accent)
         .modifier(Appearance(style: style))
-        .sheet(item: Bindable(ui).sheet) { item in sheet(item).environment(assistant) }
+        .sheet(item: front) { item in
+            Group {
+                switch item {
+                case .assistant:
+                    #if os(iOS)
+                        AssistantSheet { sheet($0) }
+                    #endif
+                case .page(let item): sheet(item)
+                }
+            }.environment(ui).environment(model).environment(assistant).environment(\.handset, phone).tint(Color.accent)
+        }
         .modifier(Remembers(assistant: assistant, model: model))
-        .environment(model).environment(ui).environment(assistant)
+        .onChange(of: phone, initial: true) { settle() }
+        .onChange(of: ui.sheet == nil) { settle() }
+        .environment(model).environment(ui).environment(\.handset, phone).environment(assistant)
+        #if os(iOS)
+        .modifier(RoomReader(room: $room))
+        .modifier(Watched(model: model, ui: ui, ready: ready))
+        #endif
         .onChange(of: style) { Look.shared.sync() }
         .onChange(of: accentHex) { Look.shared.sync() }
         .onChange(of: model.profile.address) {
@@ -188,6 +309,14 @@ struct Dashboard: View {
             browser.reset()
             if ready { startOver() }
         }
+        #if os(iOS)
+        .sensoryFeedback(.success, trigger: showNotice) { _, shown in shown }
+        .onChange(of: phase) {
+            lifeline.follow(phase, writing: model.writing || assistant.busy)
+            if phase == .active && ready && auto && ui.sheet == nil { Task { await model.refresh() } }
+        }
+        .onChange(of: model.writing || assistant.busy) { _, working in if !working { lifeline.release() } }
+        #endif
         .task(id: model.notice) {
             if !model.notice.isEmpty {
                 withAnimation(.snappy) { showNotice = true }
@@ -198,25 +327,32 @@ struct Dashboard: View {
         }
         .task(id: ui.reload) { if ready { await model.ensureLoaded(ui.section) } }
         .task {
+            #if os(macOS)
             if CommandLine.arguments.contains("--migration-check") {
                 await MigrationCheck.run()
                 fflush(stdout)
                 NSApplication.shared.terminate(nil)
                 return
             }
+            #endif
             if !model.live && !model.previewMode && !CommandLine.arguments.contains("--demo") { await model.restore() }
+            #if os(macOS)
             if CommandLine.arguments.contains("--check-connection") {
                 await model.checkConnection()
                 fflush(stdout)
                 NSApplication.shared.terminate(nil)
                 return
             }
+            #endif
             ready = true
+            #if DEBUG && os(iOS)
+            await Shots.stage(ui: ui, model: model, assistant: assistant)
+            #endif
             if !model.error.isEmpty { ui.sheet = .settings }
             var index = 0
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(4)) } catch { return }
-                if auto && ui.sheet == nil && ui.section != .console {
+                if auto && foreground && ui.sheet == nil && ui.section != .console {
                     index += 1
                     await model.tick(index)
                 }
@@ -226,10 +362,32 @@ struct Dashboard: View {
 }
 
 extension Dashboard {
-    /// Another firewall: back to the start.
-    func startOver() {
-        ui.go(.overview)
+    enum Front: Identifiable {
+        case assistant, page(Sheet)
+        var id: String {
+            switch self {
+            case .assistant: "assistant"
+            case .page(let item): "page-" + item.id
+            }
+        }
     }
+    /// One sheet at a time. The assistant on a phone shows reviews itself.
+    var front: Binding<Front?> {
+        Binding(
+            get: { ui.assistant && overlaid ? .assistant : ui.sheet.map(Front.page) },
+            set: {
+                guard $0 == nil else { return }
+                if ui.assistant && overlaid { ui.assistant = false } else { ui.sheet = nil }
+            })
+    }
+    /// Another firewall: back to the start. Pairing stays open, as it brought the firewall and still has to say so.
+    func startOver() {
+        let (sheet, assistant) = (ui.sheet, ui.assistant)
+        ui.go(ui.landing ?? .overview)
+        ui.landing = nil
+        if case .pairing? = sheet { (ui.sheet, ui.assistant) = (sheet, assistant) }
+    }
+    func settle() { if ui.sheet == nil { overlaid = phone } }
     func sheet(_ item: Sheet) -> some View {
         Group {
             switch item {
@@ -241,9 +399,21 @@ extension Dashboard {
             case .about: Guide()
             case .firmware: FirmwareSheet()
             case .vpn(let task): VPNSheet(task: task)
+            case .pairing: PairingSheet()
             case .privacy: PrivacySheet()
+            case .alerts:
+                #if os(iOS)
+                    AlertsSheet()
+                #endif
             }
-        }.environment(ui).environment(model).tint(Color.accent)
+        }.environment(ui).environment(model).environment(\.handset, phone).tint(Color.accent)
+    }
+    var foreground: Bool {
+        #if os(iOS)
+            UIApplication.shared.applicationState != .background
+        #else
+            true
+        #endif
     }
     @ViewBuilder var toast: some View {
         if showNotice && !model.notice.isEmpty {
@@ -253,7 +423,7 @@ extension Dashboard {
                 Button("Dismiss", systemImage: "xmark") { withAnimation { showNotice = false } }
                     .buttonStyle(.plain).labelStyle(.iconOnly).foregroundStyle(Color.dim)
             }.padding(.horizontal, 18).padding(.vertical, 12).glazed(.regular, in: .capsule)
-                .padding(24).transition(.move(edge: .bottom).combined(with: .opacity))
+                .padding(Touch.on ? 12 : 24).transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
     @ToolbarContentBuilder var tools: some ToolbarContent {
@@ -315,27 +485,54 @@ private struct Remembers: ViewModifier {
     }
 }
 
-/// Applies the chosen theme.
+/// Applies the chosen theme. On iPhone and iPad this goes through the window, so open sheets
+/// follow along and "System" takes effect immediately.
 struct Appearance: ViewModifier {
     let style: String
     func body(content: Content) -> some View {
-        content.preferredColorScheme(Theme.scheme(style))
+        #if os(macOS)
+            content.preferredColorScheme(Theme.scheme(style))
+        #else
+            content.background { WindowStyle(scheme: Theme.scheme(style)).frame(width: 0, height: 0).accessibilityHidden(true) }
+        #endif
     }
 }
+
+#if os(iOS)
+    struct WindowStyle: UIViewRepresentable {
+        let scheme: ColorScheme?
+        final class Probe: UIView {
+            var style = UIUserInterfaceStyle.unspecified { didSet { window?.overrideUserInterfaceStyle = style } }
+            override func didMoveToWindow() {
+                super.didMoveToWindow()
+                window?.overrideUserInterfaceStyle = style
+            }
+        }
+        func makeUIView(context: Context) -> Probe { Probe() }
+        func updateUIView(_ view: Probe, context: Context) {
+            view.style = scheme == .dark ? .dark : scheme == .light ? .light : .unspecified
+        }
+    }
+#endif
 
 struct HarborCommands: Commands {
     var model: Monitor
     var ui: Workspace
     @AppStorage("auto") private var auto = true
-    @Environment(\.openWindow) private var openWindow
+    #if os(macOS)
+        @Environment(\.openWindow) private var openWindow
+    #endif
     private var blocked: Bool { ui.sheet != nil || model.writing }
     private func run(_ action: () -> Void) {
-        openWindow(id: "main")
+        #if os(macOS)
+            openWindow(id: "main")
+        #endif
         action()
     }
     var body: some Commands {
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { run { ui.sheet = .settings } }.keyboardShortcut(",").disabled(blocked)
+            Button(Touch.on ? "Pair with Your Mac…" : "Pair iPhone or iPad…") { run { ui.sheet = .pairing } }.disabled(blocked)
         }
         CommandGroup(replacing: .newItem) {
             Button("New Rule") { run { ui.new(.rule) } }.keyboardShortcut("n").disabled(blocked)
@@ -416,8 +613,8 @@ struct Sidebar: View {
                         }.buttonStyle(.plain).badge(count(id)).listItemTint(Color.accent)
                             .accessibilityAddTraits(active ? .isSelected : [])
                             .listRowBackground(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(active ? Color.pick(0.18) : .clear).padding(.horizontal, 10))
+                                RoundedRectangle(cornerRadius: Touch.size(9, 14), style: .continuous)
+                                    .fill(active ? Color.pick(0.18) : .clear).padding(.horizontal, Touch.size(10, 0)))
                     }
                 }
             }
@@ -440,9 +637,10 @@ struct Sidebar: View {
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).help("Connection details")
-                .popover(isPresented: $showConnection, arrowEdge: .trailing) { ConnectionCard() }
+                // On iPad the system finds the side with room. The trailing one there would mean off the screen.
+                .popover(isPresented: $showConnection, arrowEdge: Touch.on ? nil : .trailing) { ConnectionCard() }
             Button("Settings", systemImage: "gearshape") { ui.sheet = .settings }.labelStyle(.iconOnly)
-                .buttonStyle(.plain).foregroundStyle(Color.dim).frame(width: 26, height: 26)
+                .buttonStyle(.plain).foregroundStyle(Color.dim).frame(width: Touch.size(26, 40), height: Touch.size(26, 40))
                 .contentShape(Rectangle()).help("Settings  ⌘,")
         }.padding(10).glazed(.regular, in: .rect(cornerRadius: 18)).padding(10)
     }
@@ -496,6 +694,6 @@ struct ConnectionCard: View {
                     ui.addFirewall()
                 } label: { Text("Add firewall").frame(maxWidth: .infinity) }.buttonStyle(Quiet()).disabled(!model.canSwitch)
             }
-        }.font(.ui(12.5)).padding(18).frame(width: 300)
+        }.font(.ui(12.5)).padding(18).frame(width: Touch.size(300, 340))
     }
 }

@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 import XCTest
 
@@ -149,3 +150,4 @@ import XCTest
         try draw(button, "ai-button-light", 460, 130)
     }
 }
+#endif

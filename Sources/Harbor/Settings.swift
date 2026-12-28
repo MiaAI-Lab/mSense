@@ -26,7 +26,11 @@ extension Profile {
 
 private struct ForgetStyle: ViewModifier {
     func body(content: Content) -> some View {
-        content.buttonStyle(.plain).foregroundStyle(Color.coral)
+        #if os(macOS)
+            content.buttonStyle(.plain).foregroundStyle(Color.coral)
+        #else
+            content.buttonStyle(Quiet()).tint(Color.coral).foregroundStyle(Color.coral)
+        #endif
     }
 }
 
@@ -43,6 +47,9 @@ struct ConnectionSheet: View {
     @AppStorage(Accent.key) private var accentHex = Accent.standard
     @AppStorage("auto") var auto = true
     @AppStorage("showHarborMenu") var menu = false
+    #if os(iOS)
+        @AppStorage(Shelf.alerts, store: Shelf.settings) private var alerts = false
+    #endif
     @Environment(\.dismiss) var dismiss
     private var adding: Bool { model.live && ui?.adding == true }
     /// The form is for a firewall that isn't connected yet.
@@ -56,7 +63,7 @@ struct ConnectionSheet: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 11) {
+            if !Touch.on { HStack(spacing: 11) {
                 AppMark()
                 VStack(alignment: .leading, spacing: 3) {
                     Text("mSense settings").titleFont(20)
@@ -64,7 +71,8 @@ struct ConnectionSheet: View {
                 }
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(Quiet())
-            }
+            } }
+            if Touch.on || !adding { PairCard { ui?.sheet = .pairing } }
             if model.previewMode {
                 Adaptive {
                     Text("You’re practicing with sample data.").fontWeight(.medium)
@@ -72,7 +80,7 @@ struct ConnectionSheet: View {
                     Button("Return to firewall") {
                         dismiss()
                         Task { await model.returnFromDemo() }
-                    }.buttonStyle(Primary()).environment(\.tall, true)
+                    }.buttonStyle(Primary()).wideOnPhone().environment(\.tall, true)
                 }.panel()
             } else {
                 if model.live && !adding {
@@ -85,13 +93,15 @@ struct ConnectionSheet: View {
                     HStack {
                         Text(adding ? "New firewall" : "Firewall connection").titleFont(15)
                         Spacer()
-                        Button("Import key file", systemImage: "doc.badge.plus") { importing = true }
-                            .buttonStyle(Quiet()).fixedSize()
+                        if !Touch.on {
+                            Button("Import key file", systemImage: "doc.badge.plus") { importing = true }
+                                .buttonStyle(Quiet()).fixedSize()
+                        }
                     }
                     Grid(alignment: .leading, verticalSpacing: 11) {
                         GridRow {
                             Text("Address").fontWeight(.medium)
-                            TextField("https://firewall.local", text: $draft.address).inputStyle()
+                            TextField("https://firewall.local", text: $draft.address).technical().inputStyle()
                                 .onChange(of: draft.address) {
                                     guard draft.address != model.profile.address else { return }
                                     draft.pin = ""
@@ -108,17 +118,23 @@ struct ConnectionSheet: View {
                         }
                         GridRow {
                             Text("API key").fontWeight(.medium)
-                            SecureField("Key", text: $draft.key).inputStyle()
+                            SecureField("Key", text: $draft.key).technical().inputStyle()
                         }
                         GridRow {
                             Text("API secret").fontWeight(.medium)
-                            SecureField("Secret", text: $draft.secret).inputStyle()
+                            SecureField("Secret", text: $draft.secret).technical().inputStyle()
                         }
                     }
                     if !info.isEmpty { Text(info).smallText() }
                     if !issue.isEmpty || !model.error.isEmpty {
                         Text(issue.isEmpty ? model.error : issue).foregroundStyle(Color.coral).textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if Touch.on && !model.error.isEmpty && model.observed.isEmpty && blank {
+                        Notice(
+                            message:
+                                "If iOS asked about devices on your local network, allow it and connect again. You can change this in the Settings app under Apps → mSense."
+                        )
                     }
                     if !model.observed.isEmpty {
                         Text(model.observed).font(.ui(11, design: .monospaced)).textSelection(.enabled)
@@ -133,20 +149,31 @@ struct ConnectionSheet: View {
                         }.smallText()
                     }
                     Text(
-                        "Create a key from the user’s row in System → Access → Users. Credentials are stored in " + ("your login") + " Keychain after a successful API read."
+                        "Create a key from the user’s row in System → Access → Users. Credentials are stored in " + (Touch.on ? "this device’s" : "your login") + " Keychain after a successful API read."
                     ).smallText().fixedSize(horizontal: false, vertical: true)
-                    ActionBar {
-                        if adding { Button("Cancel") { stopAdding() }.buttonStyle(Quiet()) }
-                        if !blank {
-                            Button("Forget firewall", role: .destructive) { forgetting = model.profile }.modifier(ForgetStyle())
+                    if Touch.on && !blank {
+                        ActionBar {
                             Button("Try demo") {
                                 dismiss()
                                 model.tryDemo()
                             }.buttonStyle(Quiet())
+                            importButton
+                        }
+                    }
+                    if Touch.on && adding { ActionBar { importButton } }
+                    ActionBar {
+                        if adding { Button("Cancel") { stopAdding() }.buttonStyle(Quiet()) }
+                        if Touch.on && !model.live { importButton }
+                        if !blank {
+                            Button("Forget firewall", role: .destructive) { forgetting = model.profile }.modifier(ForgetStyle())
+                            if !Touch.on { Button("Try demo") {
+                                dismiss()
+                                model.tryDemo()
+                            }.buttonStyle(Quiet()) }
                         }
                         RowSpacer()
                         if model.busy { ProgressView().controlSize(.small) }
-                        Button(changed ? "Connect" : "Test connection") {
+                        Button(changed ? "Connect" : Touch.on ? "Test" : "Test connection") {
                             Task {
                                 issue = ""
                                 let test = !changed
@@ -170,9 +197,10 @@ struct ConnectionSheet: View {
                     }
                 }.panel()
             }
-            VStack(alignment: .leading, spacing: 13) {
+            VStack(alignment: .leading, spacing: Touch.size(13, 14)) {
+                if Touch.on { Text("Appearance").titleFont() }
                 Adaptive {
-                    Text("Appearance").fontWeight(.medium)
+                    Text(Touch.on ? "Theme" : "Appearance").fontWeight(.medium)
                     RowSpacer()
                     GlassTabs(
                         items: Theme.allCases.map { .init(id: $0.rawValue, title: $0.rawValue) }, selection: $style, fill: true
@@ -185,29 +213,47 @@ struct ConnectionSheet: View {
                     AccentPicker()
                 }
                 Divider()
-                HStack {
+                if Touch.on {
+                    Toggle(isOn: $auto) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Auto-refresh").fontWeight(.medium)
+                            Text("Traffic every 4 seconds").smallText()
+                        }
+                    }
+                } else { HStack {
                     Text("Auto-refresh").fontWeight(.medium)
                     Spacer()
                     Text("Traffic every 4 seconds").smallText()
                     Toggle("Auto-refresh", isOn: $auto).toggleStyle(.switch).labelsHidden()
-                }
+                } }
+                #if os(macOS)
                 Divider()
                 HStack {
                     Text("Show mSense in the menu bar").fontWeight(.medium)
                     Spacer()
                     Toggle("Show mSense in the menu bar", isOn: $menu).toggleStyle(.switch).labelsHidden()
                 }
+                #endif
                 Divider()
                 HStack {
                     Text("AI assistant").fontWeight(.medium)
                     Spacer()
                     Text(AIProvider.saved(ai)?.title ?? "Not set up").smallText()
                     Button(AIProvider.saved(ai) == nil ? "Set up" : "Change") {
-                        dismiss()
+                        if Touch.on { ui?.sheet = nil } else { dismiss() }
                         ui?.ask()
                         ui?.choosingAI = true
                     }.buttonStyle(Quiet(small: true))
                 }
+                #if os(iOS)
+                Divider()
+                HStack {
+                    Text("Alerts").fontWeight(.medium)
+                    Spacer()
+                    Text(alerts ? "On" : "Off").smallText()
+                    Button(alerts ? "Change" : "Set up") { ui?.sheet = .alerts }.buttonStyle(Quiet(small: true))
+                }
+                #endif
                 Divider()
                 HStack {
                     Text("Privacy policy").fontWeight(.medium)
@@ -215,11 +261,15 @@ struct ConnectionSheet: View {
                     Button("Read") { ui?.sheet = .privacy }.buttonStyle(Quiet(small: true))
                 }
             }.panel()
-        }.sheetFit(545, padding: 23, height: 840, grows: true)
+        }.switches().sheetFit(545, padding: 23, height: 840, grows: true)
             // The page can be kept after closing, so it follows a firewall that was forgotten or came from the Mac.
             .onChange(of: model.profile.login) { draft = model.profile }
             .onAppear { if adding { clear(Profile()) } }
             .onDisappear { ui?.adding = false }
+            .sheetBar(
+                "Settings", model.live ? "OPNsense " + model.firmware : model.previewMode ? "Demo" : "Connect your first firewall",
+                closable: !model.busy
+            ) { dismiss() }
             .tint(Color.accent).disabled(model.busy).interactiveDismissDisabled(model.busy)
             .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
                 do {

@@ -10,7 +10,8 @@ xcuserdata/
 *.ipa
 *.log
 
-# Private: API keys, firewall backups and certificates
+# Private: signing team, API keys, firewall backups and certificates
+Local.xcconfig
 .env*
 *apikey*.txt
 config-*.xml

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RuleTools: View {
+    @Environment(\.narrow) private var narrow
     @Environment(Workspace.self) var ui
     @Environment(Monitor.self) var model
     var rules: [Row] { model.rules(for: ui.ruleFilter) }
@@ -43,21 +44,29 @@ struct RuleTools: View {
         }
     }
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-                tabs()
-                Spacer(minLength: 0)
-                filters
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                tabs()
-                filters
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                ScrollView(.horizontal) { tabs() }.scrollIndicators(.never)
-                filters
-            }
-        }.frame(maxWidth: .infinity, alignment: .leading)
+        if narrow {
+            strip
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    tabs()
+                    Spacer(minLength: 0)
+                    filters
+                }
+                if Touch.on {
+                    strip
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        tabs()
+                        filters
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        ScrollView(.horizontal) { tabs() }.scrollIndicators(.never)
+                        filters
+                    }
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
     /// The list already shows a migration card when older rules are present.
     var offersMigration: Bool {
@@ -80,8 +89,8 @@ struct RuleTools: View {
                     filtering
                         ? [ui.interface, ui.decision.capitalized].filter { !$0.isEmpty }.joined(separator: " · ")
                         : "Filter", systemImage: "line.3.horizontal.decrease")
-                    .labelStyle(FilterLabel(iconOnly: false, active: filtering))
-            }.menuGlass(round: false).fixedSize()
+                    .labelStyle(FilterLabel(iconOnly: Touch.on, active: filtering))
+            }.menuGlass(round: Touch.on).fixedSize()
                 .accessibilityLabel("Filter").help("Filter by network or action")
             if filtering || !ui.query.isEmpty {
                 Button("Clear filters", systemImage: "xmark") {
@@ -91,7 +100,7 @@ struct RuleTools: View {
                 }.labelStyle(.iconOnly).roundGlass().controlSize(.large)
                     .help("Clear filters")
             }
-            if (model.migrationPending || model.hasRecovery || !offersMigration) { Button(
+            if !narrow && (model.migrationPending || model.hasRecovery || !offersMigration) { Button(
                 model.migrationPending ? "Resume migration" : model.hasRecovery ? "Recovery" : "Migrate",
                 systemImage: "arrow.left.arrow.right"
             ) { ui.sheet = .migration }.buttonStyle(Quiet()).fixedSize().help("Bring older rules into mSense") }
@@ -139,12 +148,12 @@ struct RuleList: View {
             if model.migrationPending {
                 Adaptive {
                     Notice(message:"Migration in progress. Finish or recover it before editing. Staged copies may appear alongside your originals.",icon:"clock.arrow.circlepath",tint:.amber)
-                    Button("Resume"){ui.sheet = .migration}.buttonStyle(Quiet())
+                    Button("Resume"){ui.sheet = .migration}.buttonStyle(Quiet()).wideOnPhone()
                 }
             } else if all.contains(where: { $0.origin == .legacy || $0.origin == .linked }) && ui.ruleFilter != "Automatic" {
                 Adaptive {
-                    HStack(spacing: 12) {
-                    IconBox(name: "rectangle.on.rectangle", tint: .ice, size: 32)
+                    HStack(spacing: Touch.size(12, 14)) {
+                    IconBox(name: "rectangle.on.rectangle", tint: .ice, size: Touch.size(32, 36))
                     VStack(alignment: .leading, spacing: 4) {
                         Text(ui.ruleFilter == "All" ? "Rules in the order they run" : "Bring saved rules into mSense").fontWeight(
                             .semibold)
@@ -157,7 +166,7 @@ struct RuleList: View {
                     }
                     Spacer(minLength: 0)
                     }
-                    Button("Review migration") { ui.sheet = .migration }.buttonStyle(Quiet())
+                    Button("Review migration") { ui.sheet = .migration }.buttonStyle(Quiet()).wideOnPhone()
                 }.panel(14)
             }
             LazyVStack(spacing: 0) {
@@ -175,7 +184,7 @@ struct RuleList: View {
                     }
                 }
                 ForEach(list.indices, id: \.self) { i in
-                    if i > 0 { Divider().padding(.leading, 62).padding(.trailing, 16) }
+                    if i > 0 { Divider().padding(.leading, Touch.rowText).padding(.trailing, 16) }
                     PolicyRow(row: list[i])
                 }
             }.padding(.vertical, 6).panel(0)
@@ -187,6 +196,7 @@ struct PolicyRow: View {
     @Environment(Monitor.self) var model
     @Environment(Workspace.self) var ui
     @Environment(\.compact) var compact
+    @Environment(\.narrow) var narrow
     let row: Row
     var selected: Bool {
         guard let item = ui.inspected, item.section == .rules else { return false }
@@ -214,6 +224,10 @@ struct PolicyRow: View {
             endpoint(source)
             Image(systemName: "arrow.right").font(.ui(10, .bold)).foregroundStyle(color)
             endpoint(destination)
+            if narrow && row.flag("log") {
+                Image(systemName: "list.bullet.rectangle").font(.ui(12)).foregroundStyle(Color.dim)
+                    .accessibilityLabel("Logged")
+            }
         }
     }
     func endpoint(_ name: String) -> some View {
@@ -227,14 +241,21 @@ struct PolicyRow: View {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 12) {
                     Button {
-                        if managed { edit(.edit) } else { ui.inspect(.rules, row) }
+                        if managed && !Touch.on { edit(.edit) } else { ui.inspect(.rules, row) }
                     } label: {
                         label
                     }.buttonStyle(.plain).help(tooltip)
-                    control.frame(width: 62, alignment: .center)
-                    Menu { menu } label: { Image(systemName: "ellipsis").frame(width: 22, height: 24) }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 24)
-                        .help("Rule actions")
+                    control.frame(width: Touch.size(62, 64), alignment: Touch.on ? .trailing : .center)
+                    if !narrow {
+                        Menu { menu } label: { Image(systemName: "ellipsis").frame(width: 22, height: 24) }
+                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 24)
+                            .help("Rule actions")
+                    }
+                }
+                if narrow {
+                    // An empty control column on the right would only squeeze the addresses.
+                    flow.padding(.leading, 50).opacity(row.isEnabled ? 1 : 0.6)
+                        .onTapGesture { ui.inspect(.rules, row) }
                 }
             }
         }.contextMenu { menu }
@@ -248,13 +269,14 @@ struct PolicyRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 7) {
                     Text(row.ruleTitle).font(.ui(13.5, .semibold)).lineLimit(1)
-                    if !row.isEnabled { Badge(title: "Off", tone: .dim) }
-                    if !managed { Badge(title: row.origin.rawValue, tone: .ice) }
+                    // On a phone the switch, lock or Review button already says this, and names need the room.
+                    if !row.isEnabled && !(narrow && managed) { Badge(title: "Off", tone: .dim) }
+                    if !managed && !narrow { Badge(title: row.origin.rawValue, tone: .ice) }
                 }.frame(minHeight: 20)
-                facts
-                if compact { flow }
+                if narrow { summary } else { facts }
+                if compact && !narrow { flow }
             }.frame(maxWidth: .infinity, alignment: .leading)
-            if !compact { flow.frame(maxWidth: .infinity, alignment: .leading) }
+            if !compact && !narrow { flow.frame(maxWidth: .infinity, alignment: .leading) }
         }.opacity(row.isEnabled ? 1 : 0.6).contentShape(Rectangle())
     }
     var way: String {

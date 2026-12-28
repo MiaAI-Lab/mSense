@@ -50,7 +50,7 @@ struct FirewallRow: View {
                     if item.title != item.id { Text(item.id).smallText().lineLimit(1).truncationMode(.middle) }
                 }
                 Spacer(minLength: 0)
-            }.frame(minHeight: small ? 26 : 32).contentShape(Rectangle())
+            }.frame(minHeight: Touch.size(small ? 26 : 32, 38)).contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(!open && !model.canSwitch)
             .accessibilityAddTraits(open ? .isSelected : []).accessibilityHint(open ? "" : "Opens this firewall")
     }
@@ -64,7 +64,7 @@ struct FirewallList: View {
     @State private var renaming: Profile?
     @State private var name = ""
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Touch.size(10, 12)) {
             HStack {
                 Text(model.firewalls.count > 1 ? "Your firewalls" : "Your firewall").titleFont(15)
                 Spacer()

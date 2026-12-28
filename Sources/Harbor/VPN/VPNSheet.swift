@@ -54,9 +54,11 @@ struct VPNSheet: View {
     private var short: Bool { if case .rename = task { true } else { false } }
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).titleFont(20)
-                Text(model.address).smallText()
+            if !Touch.on {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).titleFont(20)
+                    Text(model.address).smallText()
+                }
             }
             if let file { ready(file) } else {
                 switch task {
@@ -69,11 +71,12 @@ struct VPNSheet: View {
                 ActionBar {
                     if busy { ProgressView().controlSize(.small) }
                     RowSpacer()
-                    Button("Cancel") { ui.sheet = nil }.keyboardShortcut(.cancelAction).buttonStyle(Quiet())
+                    if !Touch.on { Button("Cancel") { ui.sheet = nil }.keyboardShortcut(.cancelAction).buttonStyle(Quiet()) }
                     Button(done) { Task { await run() } }.keyboardShortcut(.defaultAction).buttonStyle(Primary())
                 }
             }
         }.disabled(busy).sheetFit(500, padding: 24, height: 640, short: short)
+            .sheetBar(title, model.address, closable: !busy) { ui.sheet = nil }
             .interactiveDismissDisabled(busy || file != nil)
             .onAppear(perform: fill)
             .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { result in
@@ -116,7 +119,7 @@ struct VPNSheet: View {
     private func field(_ label: String, _ value: Binding<String>, _ hint: String, note: String = "") -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label).font(.ui(13, .medium))
-            TextField(hint, text: value).inputStyle().accessibilityLabel(label)
+            TextField(hint, text: value).inputStyle().technical().accessibilityLabel(label)
             if !note.isEmpty { Text(note).smallText().fixedSize(horizontal: false, vertical: true) }
         }
     }
@@ -170,7 +173,7 @@ struct VPNSheet: View {
                 Spacer()
                 Button("Choose file", systemImage: "folder") { choosing = true }.buttonStyle(Quiet())
             }
-            TextEditor(text: $text).font(.ui(12, design: .monospaced)).scrollContentBackground(.hidden)
+            TextEditor(text: $text).font(.ui(12, design: .monospaced)).scrollContentBackground(.hidden).technical()
                 .padding(8).frame(height: 170).fieldSurface(Color.soft.opacity(0.75)).accessibilityLabel("Configuration text")
             Text("Choose the .conf file or paste its text. It contains a private key, which goes only to your firewall.").smallText()
                 .fixedSize(horizontal: false, vertical: true)

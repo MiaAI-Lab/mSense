@@ -6,9 +6,13 @@ import Security
 /// with the login that tool already has. mSense never sees or stores that login.
 enum AIProvider: String, CaseIterable, Identifiable {
     case claude, gemini, chatgpt, custom
+    /// The own model that is set up on the paired Mac, seen from an iPhone or iPad.
+    case shared
     var id: Self { self }
+    /// The makers' tools only exist on the Mac. An iPhone or iPad reaches them through a paired one,
+    /// or talks to a model's address directly.
     @MainActor static var offered: [AIProvider] {
-        [.claude, .gemini, .chatgpt, .custom]
+        Touch.on ? MacLink.shared.providers + [.custom] : [.claude, .gemini, .chatgpt, .custom]
     }
     /// The saved choice, if this device can use it.
     @MainActor static func saved(_ raw: String) -> AIProvider? { AIProvider(rawValue: raw).flatMap { offered.contains($0) ? $0 : nil } }
@@ -18,6 +22,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
         case .gemini: "Gemini"
         case .chatgpt: "ChatGPT"
         case .custom: "Your own model"
+        case .shared: "Model on your Mac"
         }
     }
     var detail: String {
@@ -26,7 +31,10 @@ enum AIProvider: String, CaseIterable, Identifiable {
         case .gemini: "Your Google subscription, through Antigravity"
         case .chatgpt: "Your ChatGPT subscription, through Codex"
         case .custom:
-            "Ollama, LM Studio or any OpenAI-compatible address"
+            Touch.on
+                ? "Ollama or LM Studio on your computer, or any OpenAI-compatible address"
+                : "Ollama, LM Studio or any OpenAI-compatible address"
+        case .shared: "The model you set up in mSense on your Mac"
         }
     }
     var tool: String? {
@@ -34,7 +42,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
         case .claude: "claude"
         case .gemini: "agy"
         case .chatgpt: "codex"
-        case .custom: nil
+        case .custom, .shared: nil
         }
     }
     var signIn: String {
@@ -42,7 +50,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
         case .claude: "claude auth login"
         case .gemini: "agy login"
         case .chatgpt: "codex login"
-        case .custom: ""
+        case .custom, .shared: ""
         }
     }
     var guide: URL? {
@@ -50,7 +58,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
         case .claude: URL(string: "https://code.claude.com/docs")
         case .gemini: URL(string: "https://antigravity.google/docs")
         case .chatgpt: URL(string: "https://developers.openai.com/codex/cli")
-        case .custom: nil
+        case .custom, .shared: nil
         }
     }
     static let key = "aiProvider"
@@ -71,7 +79,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
         return list
     }
     var executable: URL? {
-        guard let tool else { return nil }
+        guard !Touch.on, let tool else { return nil }
         return Self.folders.map { URL(fileURLWithPath: $0 + "/" + tool) }.first {
             FileManager.default.isExecutableFile(atPath: $0.path)
         }
@@ -88,14 +96,20 @@ struct AIPrompt: Sendable {
 /// Runs one question and returns the JSON text of the answer.
 enum AIRunner {
     static func ask(_ provider: AIProvider, _ prompt: AIPrompt) async throws -> String {
-        switch provider {
-        case .claude: try await claude(prompt)
-        case .gemini: try await gemini(prompt)
-        case .chatgpt: try await codex(prompt)
-        case .custom: try await AIEndpoint.saved().ask(prompt)
-        }
+        #if os(macOS)
+            switch provider {
+            case .claude: try await claude(prompt)
+            case .gemini: try await gemini(prompt)
+            case .chatgpt: try await codex(prompt)
+            case .custom, .shared: try await AIEndpoint.saved().ask(prompt)
+            }
+        #else
+            if provider == .custom { return try await AIEndpoint.saved().ask(prompt) }
+            return try await MacLink.shared.ask(provider, prompt)
+        #endif
     }
 
+    #if os(macOS)
     // Every tool runs in an empty folder without its shell, file, web and plug-in tools.
     // Its only job is to turn the question into an answer.
 
@@ -180,6 +194,7 @@ enum AIRunner {
         if said.isEmpty { throw Tool.explain(.gemini, answer["error"] as? String ?? "") }
         return said
     }
+    #endif
 
     static func object(_ raw: String) -> Object? {
         try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? Object
@@ -192,6 +207,7 @@ enum AIRunner {
     }
 }
 
+#if os(macOS)
 /// One run of a command-line tool. The question goes in through standard input, where other
 /// programs on the Mac can't see it.
 struct Tool: Sendable {
@@ -298,9 +314,11 @@ struct Tool: Sendable {
     }
 }
 
+#endif
+
 /// A server that speaks the OpenAI chat format, on this Mac, in the network or on the internet.
 struct AIEndpoint: Sendable {
-    static let example = "http://localhost:11434/v1"
+    static let example = Touch.on ? "http://192.168.1.20:11434/v1" : "http://localhost:11434/v1"
     static let addressKey = "aiAddress"
     var address: String
     var model: String
@@ -328,8 +346,13 @@ struct AIEndpoint: Sendable {
         guard let url = parts.url else { throw Problem("Check the address of your model.") }
         return url
     }
+    /// Nothing answers on the phone itself. In the simulator, localhost is the Mac.
     static func elsewhere(_ host: String) -> Bool {
-        false
+        #if os(iOS) && !targetEnvironment(simulator)
+            ["localhost", "[::1]", "::1"].contains(host) || host.hasPrefix("127.")
+        #else
+            false
+        #endif
     }
     static func nearby(_ host: String) -> Bool {
         let bare = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))

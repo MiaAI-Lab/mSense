@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0 - 28 December 2026
+
+### Added
+
+- **The iPhone and iPad app is open source.** The full source is here, with everything the Mac app does. The README shows how to install it with Xcode. A free Apple Account is enough.
+- **Pairing.** Scan a code in Settings to bring your firewalls from the Mac to an iPhone or iPad, and to use the Claude, Gemini, ChatGPT or own model on your Mac from there.
+- **Widgets** for the Home Screen and Lock Screen, and **alerts** about your internet connection, services, new devices and OPNsense updates.
+- Layouts for iPhone, iPad and iPhone Duo.
+
+### Changed
+
+- The Mac app and the iPhone and iPad app are now built from the same source.
+
 ## 1.0.0 - 28 December 2026
 
 ### Added
