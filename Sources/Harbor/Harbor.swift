@@ -260,6 +260,15 @@ extension Dashboard {
                 .padding(24).transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
+    @ViewBuilder private var newItems: some View {
+        ForEach(Resource.allCases, id: \.self) { item in
+            Button("New " + item.rawValue, systemImage: item.section.icon) { ui.new(item) }
+                .disabled(model.editRestriction(item) != nil)
+        }
+        Button("New VPN", systemImage: SectionID.tunnels.icon) { ui.sheet = .vpn(.create) }
+            .disabled(model.vpnBlocked)
+    }
+
     @ToolbarContentBuilder var tools: some ToolbarContent {
         if !model.live {
             ToolbarItem {
@@ -296,17 +305,18 @@ extension Dashboard {
         ToolbarItem {
             let kind = ui.section.resource ?? .rule
             let vpn = ui.section == .tunnels
+            if (!vpn && model.editRestriction(kind) != nil) || (vpn && model.vpnBlocked) {
+                Menu("New", systemImage: "plus") { newItems }
+            } else {
             Menu {
-                ForEach(Resource.allCases, id: \.self) { item in
-                    Button("New " + item.rawValue, systemImage: item.section.icon) { ui.new(item) }
-                }
-                Button("New VPN", systemImage: SectionID.tunnels.icon) { ui.sheet = .vpn(.create) }
+                newItems
             } label: {
                 Label(vpn ? "New VPN" : "New " + kind.rawValue, systemImage: "plus").labelStyle(.titleAndIcon)
                     .fontWeight(.semibold)
             } primaryAction: {
                 if vpn { ui.sheet = .vpn(.create) } else { ui.new(kind) }
             }.help(vpn ? "Set up a VPN. Hold for more" : "New \(kind.rawValue). Hold for more")
+            }
         }
     }
 }
@@ -345,10 +355,10 @@ struct HarborCommands: Commands {
             Button("Settings…") { run { ui.sheet = .settings } }.keyboardShortcut(",").disabled(blocked)
         }
         CommandGroup(replacing: .newItem) {
-            Button("New Rule") { run { ui.new(.rule) } }.keyboardShortcut("n").disabled(blocked)
+            Button("New Rule") { run { ui.new(.rule) } }.keyboardShortcut("n").disabled(blocked || model.editRestriction(.rule) != nil)
             Menu("New") {
                 ForEach(Resource.allCases.filter { $0 != .rule }, id: \.self) { kind in
-                    Button("New " + kind.rawValue) { run { ui.new(kind) } }
+                    Button("New " + kind.rawValue) { run { ui.new(kind) } }.disabled(model.editRestriction(kind) != nil)
                 }
             }.disabled(blocked)
         }
@@ -370,9 +380,9 @@ struct HarborCommands: Commands {
             ForEach(Array(SectionID.groups.flatMap { $0.1 }.enumerated()), id: \.element) { index, id in
                 if index < 9 {
                     Button(id.rawValue) { run { ui.go(id) } }
-                        .keyboardShortcut(KeyEquivalent(Character(String(index + 1)))).disabled(blocked)
+                        .keyboardShortcut(KeyEquivalent(Character(String(index + 1)))).disabled(blocked || model.pageBlocked(id))
                 } else {
-                    Button(id.rawValue) { run { ui.go(id) } }.disabled(blocked)
+                    Button(id.rawValue) { run { ui.go(id) } }.disabled(blocked || model.pageBlocked(id))
                 }
             }
         }
@@ -407,7 +417,9 @@ struct Sidebar: View {
                                 HStack {
                                     Text(id.rawValue).fontWeight(active ? .semibold : .regular).lineLimit(1)
                                     Spacer(minLength: 0)
-                                    if let issue = model.issues[id] {
+                                    if model.pageBlocked(id) {
+                                        Image(systemName: "lock.fill").foregroundStyle(Color.amber)
+                                    } else if let issue = model.issues[id] {
                                         Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.amber)
                                             .help(issue).accessibilityLabel("Unavailable")
                                     }
@@ -419,7 +431,9 @@ struct Sidebar: View {
                             } icon: {
                                 Image(systemName: id.icon).symbolRenderingMode(.hierarchical)
                             }.contentShape(Rectangle())
-                        }.buttonStyle(.plain).badge(count(id)).listItemTint(Color.accent)
+                        }.buttonStyle(.plain).disabled(model.pageBlocked(id))
+                            .help(model.pageBlocked(id) ? "Unavailable. Check Settings → API access." : id.rawValue)
+                            .badge(count(id)).listItemTint(Color.accent)
                             .accessibilityAddTraits(active ? .isSelected : [])
                             .listRowBackground(
                                 RoundedRectangle(cornerRadius: 9, style: .continuous)
