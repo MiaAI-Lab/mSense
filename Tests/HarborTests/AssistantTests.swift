@@ -66,13 +66,89 @@ import XCTest
             do {
                 _ = try await model.prepare(request)
                 XCTFail("\(name) = \(value) was accepted")
-            } catch {}
+            } catch {
+                XCTAssertEqual(model.history.first?.details, error.localizedDescription)
+                XCTAssertEqual(model.history.first?.ai, true)
+            }
         }
         // An unknown alias passes to the editor, which refuses it.
         var request = EditRequest(seed: ["description": "Test", "source_net": "No_Such_Alias"])
         request.proposed = "Test"
         let change = try await model.prepare(request)
         XCTAssertFalse(change.errors().isEmpty)
+        XCTAssertEqual(model.history.first?.stage, "Validate suggestion")
+        XCTAssertEqual(model.history.count, 6)
+    }
+
+    func testProtectedLANRulesAreReadOnlyForAI() async throws {
+        let model = Monitor()
+        let assistant = Assistant()
+        let refs = AIRefs()
+        for rule in DefaultLANRule.allCases {
+            model.rows[.rules]?[0]["description"] = rule.rawValue
+            let context = try AIContext.data(model, refs: refs, forms: [:], extra: [])
+            XCTAssertTrue(context.contains("lose access to your firewall"))
+            for kind in ["enable", "disable", "edit", "delete"] {
+                let change = AIReply.Action(kind: kind, target: "rule", id: "rule-1",
+                    fields: [.init(name: "description", value: "Rename")], reason: "")
+                XCTAssertThrowsError(try Proposal.make(change, refs: refs, model: model)) {
+                    XCTAssertEqual($0.localizedDescription, rule.aiRefusal)
+                }
+            }
+            let response = try reply([action("disable", "rule", id: "rule-1")])
+            assistant.answer = { _, _ in response }
+            assistant.send("Disable it", provider: .claude, model: model, page: "Firewall Rules")
+            try await finish(assistant)
+            let answer = try XCTUnwrap(assistant.messages.last)
+            XCTAssertTrue(answer.proposals.isEmpty)
+            XCTAssertEqual(answer.left, [rule.aiRefusal])
+            XCTAssertEqual(model.history.first?.details, rule.aiRefusal)
+            XCTAssertEqual(model.history.first?.success, false)
+
+            let old = EditRequest(intent: .remove, row: Demo.rules[0])
+            XCTAssertEqual(model.protectedLANRule(for: old), rule)
+            let ui = Workspace()
+            Proposal(step: .change(old), reason: "Saved suggestion").open(ui)
+            guard case .edit(let saved) = ui.sheet else { return XCTFail("Missing editor request") }
+            XCTAssertNotNil(saved.proposed)
+            do {
+                _ = try await model.prepare(saved)
+                XCTFail("Opened a protected rule from a saved proposal")
+            } catch { XCTAssertEqual(error.localizedDescription, rule.aiRefusal) }
+        }
+    }
+
+    func testForwardStateAndSatisfiedSuggestions() async throws {
+        let model = Monitor()
+        model.rows[.nat] = [
+            ["uuid": Demo.uuid(101), "descr": "SSH", "disabled": "1"],
+            ["uuid": Demo.uuid(102), "descr": "Web", "disabled": "0"],
+        ]
+        let data = try AIContext.data(model, refs: AIRefs(), forms: [:], extra: [])
+        let context = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(data.utf8)) as? Object)
+        let forwards = try XCTUnwrap(context[SectionID.nat.rawValue] as? [Row])
+        XCTAssertEqual(forwards.compactMap { $0["currentState"] }, ["Disabled", "Enabled"])
+
+        let assistant = Assistant()
+        let response = try reply([
+            action("disable", "forward", id: "forward-1"),
+            action("enable", "forward", id: "forward-2"),
+            action("edit", "forward", id: "forward-1", ["disabled": "true"]),
+            action("disable", "forward", id: "forward-2"),
+        ], message: "Disable SSH and Web.")
+        assistant.answer = { _, _ in response }
+        assistant.send("Review port forwards", provider: .claude, model: model, page: "Port Forwards")
+        try await finish(assistant)
+        let answer = try XCTUnwrap(assistant.messages.last)
+        XCTAssertTrue(answer.text.contains("already disabled"))
+        XCTAssertFalse(answer.text.contains("Disable SSH"))
+        XCTAssertTrue(answer.left.isEmpty)
+        XCTAssertEqual(answer.proposals.count, 1)
+        let proposal = try XCTUnwrap(answer.proposals.first)
+        XCTAssertEqual(try request(proposal).row["descr"], "Web")
+        XCTAssertFalse(proposal.alreadySatisfied(model))
+        model.rows[.nat]?[1]["disabled"] = "1"
+        XCTAssertTrue(proposal.alreadySatisfied(model))
     }
 
     func testOnlyKnownRecordsCanBeChanged() throws {
@@ -195,6 +271,7 @@ import XCTest
         model.rows[.blocklists] = nil
         model.unread[.blocklists] = "Access denied. Check the API user’s privileges."
         XCTAssertTrue(try blocklists().contains("no privilege"))
+        XCTAssertTrue(try blocklists().contains("Services: Unbound"))
         model.unread[.blocklists] = "This endpoint is unavailable on this firewall."
         XCTAssertTrue(try blocklists().contains("this OPNsense version"))
         model.unread[.blocklists] = "Could not reach 203.0.113.9"

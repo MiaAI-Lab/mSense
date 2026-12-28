@@ -334,6 +334,7 @@ struct AssistantPanel: View {
 }
 
 private struct AIMessageView: View {
+    @Environment(Monitor.self) private var model
     let message: AIMessage
     let retry: (() -> Void)?
     var body: some View {
@@ -354,8 +355,9 @@ private struct AIMessageView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if !message.usage.isEmpty { UsageCard(days: message.usage, asked: message.date) }
-                let steps = message.proposals.filter(\.changes).count
-                ForEach(Array(message.proposals.enumerated()), id: \.element.id) { index, item in
+                let visible = message.proposals.filter { !$0.alreadySatisfied(model) }
+                let steps = visible.filter(\.changes).count
+                ForEach(Array(visible.enumerated()), id: \.element.id) { index, item in
                     ProposalCard(proposal: item, number: steps > 1 && item.changes ? index + 1 : nil)
                 }
                 if !message.left.isEmpty {

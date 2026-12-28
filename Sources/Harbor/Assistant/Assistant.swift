@@ -5,7 +5,7 @@ struct AIMessage: Identifiable, Codable {
     var id = UUID()
     var date = Date()
     let role: Role
-    let text: String
+    var text: String
     var proposals: [Proposal] = []
     /// Suggestions mSense refused, and why.
     var left: [String] = []
@@ -24,7 +24,7 @@ struct AIMessage: Identifiable, Codable {
     var busy: Bool { task != nil }
     private var task: Task<Void, Never>?
     @ObservationIgnored private var refs = AIRefs()
-    @ObservationIgnored private var forms: (address: String, date: Date, list: [Resource: FormSchema])?
+    @ObservationIgnored private var forms: (connection: UUID, date: Date, list: [Resource: FormSchema])?
     /// For tests, which answer without an AI.
     @ObservationIgnored var answer: (AIProvider, AIPrompt) async throws -> String = AIRunner.ask
 
@@ -172,6 +172,7 @@ struct AIMessage: Identifiable, Codable {
             }
             var message = AIMessage(role: .assistant, text: reply.message.clean, from: provider.title)
             message.usage = Self.internet(usage, model)
+            var satisfied: [String] = []
             for action in reply.actions.prefix(12) {
                 do {
                     var proposal = try Proposal.make(action, refs: refs, model: model)
@@ -182,6 +183,8 @@ struct AIMessage: Identifiable, Codable {
                         proposal.names["type"] = form.label("type", known)
                     }
                     message.proposals.append(proposal)
+                } catch let match as Proposal.AlreadySatisfied {
+                    if !satisfied.contains(match.message) { satisfied.append(match.message) }
                 } catch {
                     let kind = Proposal.Kind(rawValue: action.kind)?.rawValue.capitalized ?? "Unknown action"
                     let target = Proposal.targets.contains(action.target) ? action.target : "unknown target"
@@ -191,6 +194,8 @@ struct AIMessage: Identifiable, Codable {
                     message.left.append(error.localizedDescription)
                 }
             }
+            // The prose can repeat a rejected action or count it as a required step.
+            if !satisfied.isEmpty { message.text = satisfied.joined(separator: " ") }
             return message
         }
     }
@@ -208,18 +213,23 @@ struct AIMessage: Identifiable, Codable {
 
     /// The fields and choices each editor offers. They rarely change, so they are kept for a while.
     private func readForms(_ model: Monitor) async -> [Resource: FormSchema] {
-        if model.live, let forms, forms.address == model.address, Date().timeIntervalSince(forms.date) < 600 {
-            return forms.list
+        if model.live, let forms, forms.connection == model.permissions.id, Date().timeIntervalSince(forms.date) < 600 {
+            return forms.list.filter { kind, _ in
+                !model.pageBlocked(kind.section) && model.permissions.editors[kind]?.result.blocked != true
+            }
         }
+        let connection = model.permissions.id
         var list: [Resource: FormSchema] = [:]
         await withTaskGroup(of: (Resource, FormSchema?).self) { group in
-            for kind in Resource.allCases {
-                group.addTask { (kind, try? await model.prepare(EditRequest(resource: kind)).schema) }
+            for kind in Resource.allCases where !model.pageBlocked(kind.section)
+                && model.permissions.editors[kind]?.result.blocked != true {
+                group.addTask { (kind, try? await model.suggestionSchema(kind)) }
             }
             for await (kind, form) in group { list[kind] = form }
         }
+        guard model.permissions.id == connection else { return [:] }
         if Resource.allCases.allSatisfy({ list[$0] != nil || $0 == .blocklist }) {
-            forms = (model.address, Date(), list)
+            forms = (model.permissions.id, Date(), list)
         }
         return list
     }
@@ -309,6 +319,13 @@ extension Proposal {
             return (FormSchema.title(key, in: request.resource), text.isEmpty ? "None" : text)
         }
     }
+    @MainActor func alreadySatisfied(_ model: Monitor) -> Bool {
+        guard case .change(let request) = step, !done(model), let id = request.row["uuid"],
+            let current = model.rows[request.resource.section]?.first(where: { $0["uuid"] == id })
+        else { return false }
+        return request.satisfied(by: current)
+    }
+
     @MainActor func done(_ model: Monitor) -> Bool {
         if finished { return true }
         switch step {
