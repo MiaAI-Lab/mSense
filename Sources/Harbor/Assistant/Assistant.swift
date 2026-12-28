@@ -325,8 +325,10 @@ extension Proposal {
     }
     @MainActor func open(_ ui: Workspace) {
         switch step {
-        case .change(let request): ui.edit(request)
-        case .service(let row, let action): ui.sheet = .service(row, action)
+        case .change(var request):
+            if request.proposed == nil { request.proposed = reason }
+            ui.edit(request)
+        case .service(let row, let action): ui.sheet = .service(row, action, ai: true)
         case .page(let id): ui.go(id)
         case .updates: ui.sheet = .firmware
         case .vpn: ui.sheet = .vpn(.create)
