@@ -12,6 +12,7 @@ struct Editor: View {
     @State private var started: Date?
     @State private var currentID = ""
     @State private var confirmed = false
+    @State private var lockoutConfirmed = false
     @State private var uncertain = false
     @State private var staged = false
     @State private var previous: [Row] = []
@@ -48,6 +49,23 @@ struct Editor: View {
     }
     var closable: Bool { !busy && (!isPending || expirationChecked) }
     var body: some View {
+        if let rule = change?.protectedLANRule, !lockoutConfirmed {
+            VStack(spacing: 18) {
+                IconBox(name: "exclamationmark.triangle.fill", tint: .amber, size: 52)
+                Text("You could lose firewall access").titleFont(21)
+                Text(rule.warning).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button("Cancel") { ui.sheet = nil }.keyboardShortcut(.cancelAction).buttonStyle(Quiet())
+                    Spacer()
+                    Button("I understand, continue") { lockoutConfirmed = true }.buttonStyle(Primary(danger: true))
+                }.padding(.top, 8)
+            }.sheetFit(490, padding: 26)
+        } else {
+            editor
+        }
+    }
+
+    private var editor: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 IconBox(name: request.resource.section.icon, tint: .accent, size: 38)
@@ -145,7 +163,7 @@ struct Editor: View {
                             Button(model.live ? (timed ? "Apply with rollback" : "Save and apply") : "Apply in demo") {
                                 Task { await apply() }
                             }.buttonStyle(Primary(danger: request.intent == .remove))
-                                .disabled(model.writing || (model.live && !timed && !confirmed))
+                                .disabled(model.writing || model.editRestriction(request.resource) != nil || (model.live && !timed && !confirmed))
                         } else {
                             Button("Review changes", systemImage: "arrow.right") {
                                 let issues = change?.errors() ?? []
@@ -241,7 +259,12 @@ struct Editor: View {
         if staged || expirationChecked { ui.reload = UUID() }
     }
     func apply() async {
-        guard let change, !busy, !model.writing, !isPending else { return }
+        guard let change, !busy, !model.writing, !isPending,
+            change.protectedLANRule == nil || lockoutConfirmed else { return }
+        if let reason = model.editRestriction(change.resource) {
+            error = reason
+            return
+        }
         model.syncMigrationStatus()
         guard !model.migrationPending else {
             ui.sheet = .migration
@@ -273,7 +296,8 @@ struct Editor: View {
         let api = API(model.profile)
         defer { api.session.invalidateAndCancel() }
         do {
-            let receipt = try await PolicyClient(api: api).commit(change, timed: timed)
+            let receipt = try await PolicyClient(api: api).commit(
+                change, timed: timed, lockoutConfirmed: lockoutConfirmed)
             currentID = receipt.uuid
             if let id = receipt.revision {
                 revision = id

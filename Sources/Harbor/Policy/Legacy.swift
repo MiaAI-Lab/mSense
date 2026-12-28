@@ -1,5 +1,19 @@
 import SwiftUI
 
+extension Workspace {
+    func openLegacyRule(_ row: Row, interfaces: [Row]) {
+        if let rule = row.defaultLANRule {
+            let alert = NSAlert()
+            alert.messageText = "You could lose firewall access"
+            alert.informativeText = rule.warning
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "I understand, continue")
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        }
+        console(ConsoleRoute.legacy(row, interfaces: interfaces), match: row.firstValue("description", "descr"))
+    }
+}
+
 /// The migration export is converted by OPNsense. Import only a single
 /// disabled draft. No legacy IDs are used as targets for native writes.
 extension API {
@@ -149,9 +163,7 @@ struct LegacyBrowser: View {
                                 }
                                 HStack {
                                     Button("Open") {
-                                        ui.console(
-                                            ConsoleRoute.legacy(row, interfaces: model.rows[.interfaces] ?? []),
-                                            match: row.firstValue("description"))
+                                        ui.openLegacyRule(row, interfaces: model.rows[.interfaces] ?? [])
                                     }.buttonStyle(Quiet())
                                     Button("Copy to draft") { ui.edit(EditRequest(legacySource: row)) }.buttonStyle(
                                         Quiet())

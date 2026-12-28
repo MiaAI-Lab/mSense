@@ -85,7 +85,7 @@ struct PolicyClient: Sendable {
             schema.ports = FormSchema.menu(await ports ?? [:], groups: ["aliases", "ports"])
         }
         try Self.checkSeed(request, schema)
-        return Self.makeChange(request, schema: schema, original: existing.values)
+        return try Self.makeChange(request, schema: schema, original: existing.values)
     }
 
     /// For rules mSense proposes itself: every choice must exist, or nothing is proposed.
@@ -101,7 +101,7 @@ struct PolicyClient: Sendable {
             )
         }
     }
-    static func makeChange(_ request: EditRequest, schema: FormSchema, original: Row) -> Change {
+    static func makeChange(_ request: EditRequest, schema: FormSchema, original: Row) throws -> Change {
         let kind = request.resource
         let intent = request.intent
         var fields = original
@@ -129,9 +129,23 @@ struct PolicyClient: Sendable {
             fields[kind.enabledKey] = (kind == .forward ? !on : on) ? "1" : "0"
         }
         if intent == .log { fields["log"] = original.flag("log") ? "0" : "1" }
-        return Change(
+        let change = Change(
             resource: kind, intent: intent, uuid: intent.creating ? nil : request.row["uuid"], schema: schema,
-            original: original, fields: fields)
+            original: original, fields: fields, listedLANRule: request.row.defaultLANRule)
+        // A saved AI suggestion can predate a rename on the firewall.
+        if request.proposed != nil, let rule = change.protectedLANRule { throw Problem(rule.aiRefusal) }
+        try checkState(change, current: original)
+        if intent.requestedEnabled != nil && request.row.isEnabled != original.isEnabled {
+            throw Problem("The enabled state changed. Refresh before changing it again.")
+        }
+        return change
+    }
+
+    private static func checkState(_ change: Change, current: Row) throws {
+        if let enabled = change.intent.requestedEnabled, current.isEnabled == enabled {
+            let state = enabled ? "enabled" : "disabled"
+            throw Problem("“\(change.resource.title(current))” is already \(state) in the saved configuration. No change was sent.")
+        }
     }
 
     static func usesTimer(resource: Resource, version: String, apiVersion: APIVersion = .automatic) -> Bool {
@@ -297,10 +311,12 @@ struct PolicyClient: Sendable {
     }
 
     /// Server transaction. No mutation is retried and no fallback silently drops a savepoint.
-    func commit(_ change: Change, timed: Bool) async throws -> Receipt {
+    func commit(_ change: Change, timed: Bool, lockoutConfirmed: Bool = false) async throws -> Receipt {
+        if let rule = change.protectedLANRule, !lockoutConfirmed { throw Problem(rule.warning) }
         if let issue = change.errors().first { throw Problem(issue) }
         if let id = change.uuid {
             let latest = try await read(change.resource, uuid: id)
+            try Self.checkState(change, current: latest.values)
             guard latest.values == change.original else {
                 throw Problem(
                     "This record changed while you were editing. Close the editor and reload before applying.")
