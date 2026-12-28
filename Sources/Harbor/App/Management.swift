@@ -3,13 +3,13 @@ import SwiftUI
 struct InspectorPanel: View {
     @Environment(Workspace.self) var ui
     @Environment(Monitor.self) var model
+    /// Set when shown as its own page on a phone, where the back button closes it.
     var pushed: Inspected?
     var body: some View {
         if let item = pushed ?? ui.inspected {
             content(
                 item.section,
-                item.current(
-                    in: item.section == .rules ? model.rules(for: ui.ruleFilter) : model.rows[item.section] ?? [])
+                item.current(in: item.section == .rules ? model.rules(for: ui.ruleFilter) : model.rows[item.section] ?? [])
             )
         } else {
             Color.clear
@@ -21,24 +21,23 @@ struct InspectorPanel: View {
             VStack(alignment: .leading, spacing: 16) {
                 if pushed == nil {
                     HStack(alignment: .top) {
-                        IconBox(name: mark.0, tint: mark.1, size: 44)
-                        Spacer()
-                        more(section, row).menuIndicator(.hidden).menuGlass(round: true).fixedSize().help(
-                            "More actions")
-                        Button("Close", systemImage: "xmark") { ui.inspected = nil }.labelStyle(.iconOnly)
-                            .roundGlass().keyboardShortcut(ui.palette ? nil : .cancelAction)
-                            .help("Close  Esc")
+                    IconBox(name: mark.0, tint: mark.1, size: 44)
+                    Spacer()
+                    more(section, row).menuIndicator(.hidden).menuGlass(round: true).fixedSize().help("More actions")
+                    Button("Close", systemImage: "xmark") { ui.inspected = nil }.labelStyle(.iconOnly)
+                        .roundGlass().keyboardShortcut(ui.palette ? nil : .cancelAction)
+                        .help("Close  Esc")
                     }
                 }
                 HStack(spacing: 14) {
-                    if pushed != nil { IconBox(name: mark.0, tint: mark.1, size: 48) }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(section.title(row)).titleFont(19).lineLimit(3).textSelection(.enabled)
-                        // A pushed page already names the kind of record in its title.
-                        if section == .rules || pushed == nil {
-                            Text(section == .rules ? row.origin.rawValue + " rule" : section.rawValue).smallText()
-                        }
+                if pushed != nil { IconBox(name: mark.0, tint: mark.1, size: 48) }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(section.title(row)).titleFont(19).lineLimit(3).textSelection(.enabled)
+                    // A pushed page already names the kind of record in its title.
+                    if section == .rules || pushed == nil {
+                        Text(section == .rules ? row.origin.rawValue + " rule" : section.rawValue).smallText()
                     }
+                }
                 }
                 if section == .rules && row.origin != .managed {
                     if row.origin == .legacy || row.origin == .linked {
@@ -79,7 +78,6 @@ struct SystemView: View {
         VStack(alignment: .leading, spacing: 16) {
             Appliance(full: true).panel()
             UpdateBanner()
-
             VStack(alignment: .leading, spacing: 14) {
                 Text("System information").titleFont()
                 ForEach(["datetime", "boottime", "loadavg", "versions", "arc_frmt"], id: \.self) { key in
@@ -115,8 +113,7 @@ struct SystemView: View {
             ("ZFS ARC", item.firstValue("arc_frmt")),
             (
                 "Rule confirmation",
-                PolicyClient.usesTimer(resource: .rule, version: model.firmware)
-                    ? "60-second rollback" : "Manual review"
+                PolicyClient.usesTimer(resource: .rule, version: model.firmware) ? "60-second rollback" : "Manual review"
             ),
         ].filter { !$0.1.isEmpty }
         return VStack(spacing: 0) {
@@ -191,7 +188,6 @@ struct ServiceSheet: View {
             ActionBar {
                 if busy { ProgressView().controlSize(.small) }
                 RowSpacer()
-
                 Button("Cancel") { ui.sheet = nil }.keyboardShortcut(.cancelAction).buttonStyle(Quiet())
                 Button(action.rawValue.capitalized) { Task { await run() } }.buttonStyle(
                     Primary(danger: action != .start)
@@ -203,10 +199,7 @@ struct ServiceSheet: View {
     func run() async {
         guard !model.writing && !busy else { return }
         model.syncMigrationStatus()
-        guard !model.migrationPending else {
-            ui.sheet = .migration
-            return
-        }
+        guard !model.migrationPending else { ui.sheet = .migration; return }
         busy = true
         model.writing = true
         defer {

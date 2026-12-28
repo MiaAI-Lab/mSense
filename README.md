@@ -29,6 +29,7 @@ mSense is an independent project. It is not affiliated with or endorsed by OPNse
 - **Aliases, port forwards, outbound NAT, DNS overrides, DNS blocklists, services:** the common settings in native screens.
 - **VPN:** set up WireGuard, add devices with a QR code, or import a provider's `.conf` file.
 - **Updates:** see new OPNsense releases with their notes, and install them from the app.
+- **Several firewalls:** keep them all in one app and switch with a click.
 - **Legacy rules:** a guided move from OPNsense's old rules to the new ones, with checks and a recovery copy.
 - **Everything else:** the OPNsense web interface is available inside the app.
 - **Your look:** OLED (true black) with silver by default. Light and dark themes and any accent color are in Settings.
@@ -54,47 +55,22 @@ All of them show the built-in sample data.
 
 | | |
 | --- | --- |
-| Mac | macOS 26 or later. The build script makes an app for the kind of Mac it runs on. Tested on Apple silicon. |
-| To build | Xcode 26 or later. Tested with Xcode 27.3. |
+| Mac | macOS 26 or later. Apple silicon or Intel. Tested on Apple silicon. |
 | Firewall | OPNsense 26.1 is recommended. Other releases may lack some features, such as the timed undo. |
-
-There is no ready-made download. You build the app yourself, which takes one command.
 
 ## Install
 
-1. Install **Xcode** from the App Store and open it once, so it can finish setting up.
-2. Open **Terminal** and get the code:
+1. Download **mSense-1.0.0.dmg** from the [latest release](https://github.com/MiaAI-Lab/mSense-opnsense-mac-app/releases/latest).
+2. Open it and drag **mSense** to **Applications**.
+3. Open mSense from Applications.
 
-   ```sh
-   git clone https://github.com/MiaAI-Lab/mSense.git
-   cd mSense
-   ```
-
-3. Build the app:
-
-   ```sh
-   ./build.sh
-   ```
-
-4. Move it to Applications and open it:
-
-   ```sh
-   mv mSense.app /Applications/
-   open /Applications/mSense.app
-   ```
+The download is signed, and Apple has checked it for malicious software. You can also [build the app yourself](#build-it-yourself).
 
 The app opens with sample data, so you can look around and practice changes before you connect anything. Nothing in the demo reaches a real firewall. Once you are connected, **Settings → Try demo** brings it back.
 
-**To update:** quit mSense, then run these in the same folder. Your saved connection is kept.
+**To update:** quit mSense, download the new version and drag it to Applications again. Your saved connections are kept. If you built mSense yourself before, macOS may ask once for access to the Keychain. Choose **Always Allow**.
 
-```sh
-git pull
-./build.sh
-rm -rf /Applications/mSense.app
-mv mSense.app /Applications/
-```
-
-**To uninstall:** choose **Settings → Forget firewall**, then delete the app. Remove the API key on OPNsense too.
+**To uninstall:** forget each firewall in **Settings**, then delete the app. Remove the API key on OPNsense too.
 
 ## Connect your firewall
 
@@ -152,6 +128,13 @@ Most firewalls use a certificate they made themselves. mSense then shows its SHA
 mSense accepts only that certificate from then on. If it changes, check the new one before you confirm it.
 
 Finally, delete the downloaded key file and empty the Trash. The key is now in your Keychain.
+
+### More than one firewall
+
+Choose **Add** in **Settings**, or **Firewall → Add Firewall…** in the menu bar, and connect the next one the same way. Switch between them in the **Firewall** menu, or under the name at the bottom of the sidebar. The names can be changed in Settings.
+
+- Each firewall needs its own address. Two at the same address count as one.
+- You can't switch while a change waits for your confirmation or OPNsense is being updated.
 
 ## Make changes safely
 
@@ -306,7 +289,7 @@ A card shows when new OPNsense software is available. Installing always asks fir
 | "Check your API key and secret" | Import the key file again, or create a new key. |
 | "Access denied" | Add the missing privilege from the table above. |
 | Cannot connect | Open the same address in a browser. Check that it starts with `https://` and has the right port. If macOS blocked it, allow mSense under **System Settings → Privacy & Security → Local Network**. |
-| macOS keeps asking for the Keychain | Choose **Always Allow**. The question returns after a rebuild unless the app is signed with an Apple Development certificate. You can create one in Xcode under **Settings → Accounts → Manage Certificates**. |
+| macOS keeps asking for the Keychain | Choose **Always Allow**. If you build the app yourself, the question returns after a rebuild unless the app is signed with an Apple Development certificate. You can create one in Xcode under **Settings → Accounts → Manage Certificates**. |
 | "Not installed" next to an AI | Install its command-line tool and open Ask AI again. mSense looks in the usual places, such as `~/.local/bin` and `/opt/homebrew/bin`. |
 | The AI needs you to sign in | Run the sign-in command from the table above in Terminal. |
 | Legacy rules are missing | They need `All pages`. |
@@ -318,6 +301,21 @@ To test a saved connection from Terminal, run this. It only reads, and prints co
 ```
 
 ## Development
+
+### Build it yourself
+
+You need Xcode 26 or later. Tested with Xcode 27.3. Install it from the App Store and open it once, so it can finish setting up. Then, in Terminal:
+
+```sh
+git clone https://github.com/MiaAI-Lab/mSense-opnsense-mac-app.git
+cd mSense-opnsense-mac-app
+./build.sh
+mv mSense.app /Applications/
+```
+
+The script makes an app for the kind of Mac it runs on. To update, quit mSense, run `git pull` and `./build.sh`, and replace the app in Applications.
+
+### Tests
 
 ```sh
 swift test                          # tests, no firewall needed

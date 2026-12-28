@@ -12,12 +12,10 @@ struct MenuExtra: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 11) {
                 IconBox(
-                    name: model.live ? model.health.icon : "sparkles",
-                    tint: model.live ? model.health.tone : .amber,
+                    name: model.live ? model.health.icon : "sparkles", tint: model.live ? model.health.tone : .amber,
                     size: 38)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(model.live ? model.health.headline : "Demo network").font(
-                        .system(size: 14, weight: .semibold))
+                    Text(model.live ? model.health.headline : "Demo network").font(.system(size: 14, weight: .semibold))
                     Text(
                         model.live
                             ? model.applianceName + " · " + model.updated.formatted(date: .omitted, time: .standard)
@@ -32,18 +30,13 @@ struct MenuExtra: View {
                         speed("arrow.down.circle.fill", last.incoming, .accent)
                         speed("arrow.up.circle.fill", last.outgoing, .upload)
                         Spacer()
-                        Text(model.interfaces.first { $0["name"] == model.selected }?.field("label") ?? "")
-                            .smallText()
+                        Text(model.interfaces.first { $0["name"] == model.selected }?.field("label") ?? "").smallText()
                     }
                     Chart {
-                        AreaPlot(model.samples, x: .value("Time", \.id), y: .value("Mbps", \.incoming))
-                            .interpolationMethod(.monotone)
+                        AreaPlot(model.samples, x: .value("Time", \.id), y: .value("Mbps", \.incoming)).interpolationMethod(.monotone)
                             .foregroundStyle(
-                                LinearGradient(
-                                    colors: [Color.accent.opacity(0.5), Color.accent.opacity(0)], startPoint: .top,
-                                    endPoint: .bottom))
-                        LinePlot(model.samples, x: .value("Time", \.id), y: .value("Mbps", \.incoming))
-                            .interpolationMethod(.monotone)
+                                LinearGradient(colors: [Color.accent.opacity(0.5), Color.accent.opacity(0)], startPoint: .top, endPoint: .bottom))
+                        LinePlot(model.samples, x: .value("Time", \.id), y: .value("Mbps", \.incoming)).interpolationMethod(.monotone)
                             .foregroundStyle(Color.accent)
                     }.chartXAxis(.hidden).chartYAxis(.hidden).frame(height: 46).accessibilityHidden(true)
                 }.panel(12, radius: 16)
@@ -58,9 +51,7 @@ struct MenuExtra: View {
                 }
             }
             if let info = model.update, info.available {
-                Button {
-                    show { ui.sheet = .firmware }
-                } label: {
+                Button { show { ui.sheet = .firmware } } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "arrow.down.circle.fill").foregroundStyle(Color.ice)
                         Text(info.headline).fontWeight(.medium)
@@ -97,12 +88,9 @@ struct MenuExtra: View {
         }
     }
     func tile(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
-        Button {
-            show(action)
-        } label: {
+        Button { show(action) } label: {
             VStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundStyle(Color.accent)
-                    .frame(height: 18)
+                Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundStyle(Color.accent).frame(height: 18)
                 Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(Color.ink)
             }.frame(maxWidth: .infinity).padding(.vertical, 9).contentShape(Rectangle())
         }.buttonStyle(.plain).glazed(.regular.interactive(), in: .rect(cornerRadius: 14))

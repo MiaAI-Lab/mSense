@@ -31,9 +31,7 @@ import Foundation
     static let sections: [SectionID] = [
         .rules, .aliases, .nat, .outbound, .dns, .blocklists, .interfaces, .gateways, .devices, .services, .system,
     ]
-    private static let shared = [
-        "enabled", "disabled", "description", "descr", "interface", "protocol", "ipprotocol", "log",
-    ]
+    private static let shared = ["enabled", "disabled", "description", "descr", "interface", "protocol", "ipprotocol", "log"]
     private static let columns: [(SectionID, String, [String])] = [
         (
             .rules, "rule",
@@ -67,9 +65,7 @@ import Foundation
         (.system, "", ["versions", "uptime", "loadavg", "used_frmt", "total_frmt"]),
     ]
     private static let extras: [String: (SectionID, [String])] = [
-        "logs": (
-            .logs, ["__timestamp__", "action", "interface", "dir", "src", "dst", "dstport", "protoname", "label"]
-        ),
+        "logs": (.logs, ["__timestamp__", "action", "interface", "dir", "src", "dst", "dstport", "protoname", "label"]),
         "leases": (.leases, ["hostname", "address", "if_descr"]),
     ]
     static func section(_ extra: String) -> SectionID? { extras[extra]?.0 }
@@ -95,9 +91,7 @@ import Foundation
         row.filter { keys.contains($0.key) && !$0.value.isEmpty }.mapValues { String($0.prefix(600)) }
     }
 
-    static func data(
-        _ model: Monitor, refs: AIRefs, forms: [Resource: FormSchema], extra: Set<String>, usage: Usage? = nil
-    ) throws -> String {
+    static func data(_ model: Monitor, refs: AIRefs, forms: [Resource: FormSchema], extra: Set<String>, usage: Usage? = nil) throws -> String {
         var root: Object = ["opnsense": model.firmware]
         for (section, prefix, keys) in columns {
             let source = section == .rules ? model.customRules : model.rows[section] ?? []
@@ -166,7 +160,7 @@ import Foundation
     }
 
     static let instructions = """
-        You are the assistant inside mSense, a Mac app for managing an OPNsense firewall. You help the person \
+        You are the assistant inside mSense, an app for managing an OPNsense firewall. You help the person \
         understand their network and prepare changes to it. You have no tools. Everything you know about this \
         firewall is in the data you are given.
 

@@ -48,7 +48,7 @@ struct FieldsView: View {
     var schema: FormSchema { change.schema }
     var kind: Resource { change.resource }
     var fields: Row { change.fields }
-    var gutter: CGFloat { 22 }
+    var gutter: CGFloat { 22}
     let primary = [
         "description", "enabled", "action", "interface", "direction", "ipprotocol", "protocol", "source_net",
         "source_port", "destination_net", "destination_port", "source_not", "destination_not", "quick", "log",
@@ -113,8 +113,7 @@ struct FieldsView: View {
             RuleSentence(change: change)
             HStack(spacing: 12) {
                 GlassTabs(
-                    items: [.init(id: 0, title: "Rule"), .init(id: 1, title: "Advanced")], selection: $page,
-                    fill: false)
+                    items: [.init(id: 0, title: "Rule"), .init(id: 1, title: "Advanced")], selection: $page, fill: false)
                 RowSpacer()
                 if change.intent == .add {
                     Menu {
@@ -125,8 +124,7 @@ struct FieldsView: View {
                             }
                         }
                     } label: {
-                        Label("Start from a template", systemImage: "sparkles").labelStyle(
-                            TemplateLabel(iconOnly: false))
+                        Label("Start from a template", systemImage: "sparkles").labelStyle(TemplateLabel(iconOnly: false))
                     }.menuGlass(round: false).fixedSize()
                         .accessibilityLabel("Start from a template")
                 }
@@ -137,12 +135,10 @@ struct FieldsView: View {
         VStack(alignment: .leading, spacing: 10) {
             Adaptive(alignment: .top, spacing: 14) {
                 field("description", placeholder: "Give this rule a name")
-                field("sequence").frame(width: 110).help(
-                    "Lower values run first within the same priority group.")
+                field("sequence").frame(width: 110).help("Lower values run first within the same priority group.")
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Action").font(.body.weight(.medium))
-
                 Adaptive(spacing: 9) {
                     ForEach(schema.optionsFor("action")) { option in
                         let selected = fields["action"] == option.id
@@ -167,21 +163,14 @@ struct FieldsView: View {
                                 }
                                 Spacer(minLength: 2)
                             }.padding(10).background(
-                                selected ? tone.opacity(0.14) : Color.soft.opacity(0.7),
-                                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                selected ? tone.opacity(0.14) : Color.soft.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                             )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(
-                                    selected ? tone : .hair.opacity(0.8), lineWidth: selected ? 1.5 : 1))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(selected ? tone : .hair.opacity(0.8), lineWidth: selected ? 1.5 : 1))
                         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
             }
-            LazyVGrid(
-                columns: Array(
-                    repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: 4),
-                spacing: nil
-            ) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: 4), spacing: nil) {
                 field("interface")
                 field("direction")
                 field("ipprotocol")
@@ -198,9 +187,7 @@ struct FieldsView: View {
                 Adaptive(alignment: .top, spacing: 14) {
                     field(key + "_net", placeholder: "IP, network or alias")
                     field(key + "_port", placeholder: "Any port").frame(width: 158)
-                    flag(key + "_not", label: "Invert").frame(
-                        width: 73
-                    ).padding(.top, 27)
+                    flag(key + "_not", label: "Invert").frame(width: 73).padding(.top, 27)
                 }
             }
             Text(
@@ -219,22 +206,16 @@ struct FieldsView: View {
                     let selected = fields["action"] == option.id
                     let tone: Color = option.id == "pass" ? .lime : option.id == "block" ? .coral : .amber
                     let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    Button {
-                        change.fields["action"] = option.id
-                    } label: {
+                    Button { change.fields["action"] = option.id } label: {
                         VStack(spacing: 5) {
-                            Image(
-                                systemName: option.id == "pass"
-                                    ? "checkmark" : option.id == "block" ? "nosign" : "xmark"
-                            )
-                            .font(.ui(17, .semibold)).foregroundStyle(selected ? tone : .dim).frame(height: 22)
+                            Image(systemName: option.id == "pass" ? "checkmark" : option.id == "block" ? "nosign" : "xmark")
+                                .font(.ui(17, .semibold)).foregroundStyle(selected ? tone : .dim).frame(height: 22)
                             Text(option.name).font(.ui(13, .semibold)).foregroundStyle(Color.ink).lineLimit(1)
                                 .minimumScaleFactor(0.8)
                         }.padding(.vertical, 10).padding(.horizontal, 4).frame(maxWidth: .infinity)
                             .background(selected ? tone.opacity(0.14) : .soft, in: shape)
                             .overlay(
-                                shape.strokeBorder(selected ? tone : .hair.opacity(0.8), lineWidth: selected ? 1.5 : 1)
-                            )
+                                shape.strokeBorder(selected ? tone : .hair.opacity(0.8), lineWidth: selected ? 1.5 : 1))
                             .contentShape(shape)
                     }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
                 }
@@ -280,7 +261,7 @@ struct FieldsView: View {
                         get: { fields.firstValue("content").replacingOccurrences(of: ",", with: "\n") },
                         set: { change.fields["content"] = $0.replacingOccurrences(of: "\n", with: ",") })
                 ).font(.body.monospaced()).scrollContentBackground(.hidden).padding(9).frame(minHeight: 120)
-                    .fieldSurface()
+                .fieldSurface()
             }.panel(16)
         } else if !rest.isEmpty {
             fieldsGroup("Additional options", keys: rest)
@@ -290,9 +271,7 @@ struct FieldsView: View {
         VStack(alignment: .leading, spacing: 14) {
             if !label.isEmpty { Text(label).titleFont(15) }
             LazyVGrid(
-                columns: Array(
-                    repeating: GridItem(.flexible(), spacing: 16, alignment: .leading), count: 2),
-                alignment: .leading, spacing: 14
+                columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .leading), count: 2), alignment: .leading, spacing: 14
             ) {
                 ForEach(keys, id: \.self) { key in field(key) }
             }
@@ -303,12 +282,6 @@ struct FieldsView: View {
             label ?? FormSchema.title(key),
             isOn: Binding(get: { fields.flag(key) }, set: { change.fields[key] = $0 ? "1" : "0" })
         ).font(.ui(12))
-    }
-    /// "LAN network" next to a field that holds the raw value "lan".
-    func meaning(_ key: String, _ value: String) -> String {
-        guard false, key.hasSuffix("_net") || key.hasSuffix(".network"), !value.isEmpty else { return "" }
-        let name = schema.label(key, value)
-        return name.caseInsensitiveCompare(value) == .orderedSame ? "" : name
     }
     @ViewBuilder func field(_ key: String, placeholder: String = "") -> some View {
         if FormSchema.booleans.contains(key) {
@@ -324,10 +297,6 @@ struct FieldsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(FormSchema.title(key, in: kind)).font(.ui(12.5, .medium)).lineLimit(1)
-                    if !meaning(key, value).isEmpty {
-                        Spacer(minLength: 8)
-                        Text(meaning(key, value)).smallText().lineLimit(1)
-                    }
                 }
                 HStack(spacing: 4) {
                     if free || items.isEmpty {
@@ -444,15 +413,7 @@ struct FieldsView: View {
 private struct TemplateLabel: LabelStyle {
     let iconOnly: Bool
     func makeBody(configuration: Configuration) -> some View {
-        if iconOnly {
-            configuration.icon
-        } else {
-            Label {
-                configuration.title
-            } icon: {
-                configuration.icon
-            }
-        }
+        if iconOnly { configuration.icon } else { Label { configuration.title } icon: { configuration.icon } }
     }
 }
 private struct EntryKind: ViewModifier {

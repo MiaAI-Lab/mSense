@@ -6,13 +6,9 @@ struct VPNView: View {
     var body: some View {
         if let state = model.vpn {
             if !model.vpnIssue.isEmpty {
-                Notice(
-                    message: model.vpnIssue + " Showing the last successful reading.",
-                    icon: "exclamationmark.triangle.fill", tint: .amber)
+                Notice(message: model.vpnIssue + " Showing the last successful reading.", icon: "exclamationmark.triangle.fill", tint: .amber)
             }
-            if state.tunnels.isEmpty {
-                welcome
-            } else {
+            if state.tunnels.isEmpty { welcome } else {
                 if !state.enabled { switchedOff }
                 ForEach(state.tunnels) { VPNCard(tunnel: $0) }
                 more
@@ -34,24 +30,17 @@ struct VPNView: View {
             option(
                 "house.and.flag", .accent, "Reach home from anywhere",
                 "Connect your phone or laptop to your own network over a private WireGuard VPN. mSense sets it up and gives each device a QR code to scan.",
-                "Set up VPN", primary: true
-            ) { ui.sheet = .vpn(.create) }
+                "Set up VPN", primary: true) { ui.sheet = .vpn(.create) }
             option(
                 "globe", .iris, "Connect to a VPN service or another site",
-                "Use the WireGuard file from your VPN provider, office or another firewall.", "Import file",
-                primary: false
+                "Use the WireGuard file from your VPN provider, office or another firewall.", "Import file", primary: false
             ) { ui.sheet = .vpn(.bringIn) }
             option(
-                "macwindow", .dim, "OpenVPN or IPsec",
-                "These need certificates and more settings. Set them up in the OPNsense console.",
-                "Open console", primary: false
-            ) { ui.console("/ui/openvpn/instances") }
+                "macwindow", .dim, "OpenVPN or IPsec", "These need certificates and more settings. Set them up in the OPNsense console.",
+                "Open console", primary: false) { ui.console("/ui/openvpn/instances") }
         }
     }
-    private func option(
-        _ icon: String, _ tint: Color, _ title: String, _ text: String, _ action: String, primary: Bool,
-        run: @escaping () -> Void
-    ) -> some View {
+    private func option(_ icon: String, _ tint: Color, _ title: String, _ text: String, _ action: String, primary: Bool, run: @escaping () -> Void) -> some View {
         Adaptive(spacing: 16) {
             HStack(alignment: .top, spacing: 14) {
                 IconBox(name: icon, tint: tint, size: 42)
@@ -62,11 +51,7 @@ struct VPNView: View {
                 Spacer(minLength: 0)
             }
             Group {
-                if primary {
-                    Button(action, action: run).buttonStyle(Primary())
-                } else {
-                    Button(action, action: run).buttonStyle(Quiet())
-                }
+                if primary { Button(action, action: run).buttonStyle(Primary()) } else { Button(action, action: run).buttonStyle(Quiet()) }
             }.environment(\.tall, false)
         }.panel()
     }
@@ -88,8 +73,7 @@ struct VPNView: View {
     private var more: some View {
         ActionBar {
             Button("New VPN", systemImage: "plus") { ui.sheet = .vpn(.create) }.buttonStyle(Quiet())
-            Button("Import file", systemImage: "square.and.arrow.down") { ui.sheet = .vpn(.bringIn) }.buttonStyle(
-                Quiet())
+            Button("Import file", systemImage: "square.and.arrow.down") { ui.sheet = .vpn(.bringIn) }.buttonStyle(Quiet())
             RowSpacer()
         }
     }
@@ -137,14 +121,9 @@ private struct VPNCard: View {
                     Text(facts).smallText().lineLimit(2)
                 }
                 Spacer(minLength: 8)
-
-                Badge(
-                    title: running ? (tunnel.up || !model.live ? "Running" : "Starting") : "Off",
-                    tone: running ? .lime : .dim, icon: "circle.fill")
+                Badge(title: running ? (tunnel.up || !model.live ? "Running" : "Starting") : "Off", tone: running ? .lime : .dim, icon: "circle.fill")
                 Menu {
-                    if !tunnel.outgoing {
-                        Button("Add device", systemImage: "plus") { ui.sheet = .vpn(.device(tunnel)) }
-                    }
+                    if !tunnel.outgoing { Button("Add device", systemImage: "plus") { ui.sheet = .vpn(.device(tunnel)) } }
                     Button("Edit", systemImage: "pencil") { ui.sheet = .vpn(.edit(tunnel)) }
                     Button(tunnel.enabled ? "Turn off" : "Turn on", systemImage: "power") { toggle() }
                     Divider()
@@ -160,8 +139,7 @@ private struct VPNCard: View {
                 Text(tunnel.outgoing ? "Connections" : "Devices").titleFont()
                 Spacer()
                 if !tunnel.outgoing {
-                    Button("Add device", systemImage: "plus") { ui.sheet = .vpn(.device(tunnel)) }.buttonStyle(Quiet())
-                        .disabled(model.writing)
+                    Button("Add device", systemImage: "plus") { ui.sheet = .vpn(.device(tunnel)) }.buttonStyle(Quiet()).disabled(model.writing)
                 }
             }
             if tunnel.peers.isEmpty {
@@ -203,22 +181,17 @@ private struct VPNCard: View {
                 ForEach(list.indices, id: \.self) { i in
                     let (step, done) = list[i]
                     HStack(spacing: 12) {
-                        Image(systemName: done ? "checkmark.circle.fill" : "circle").font(.ui(16)).foregroundStyle(
-                            done ? Color.lime : Color.dim
-                        )
-                        .accessibilityLabel(done ? "Done" : "To do")
+                        Image(systemName: done ? "checkmark.circle.fill" : "circle").font(.ui(16)).foregroundStyle(done ? Color.lime : Color.dim)
+                            .accessibilityLabel(done ? "Done" : "To do")
                         VStack(alignment: .leading, spacing: 2) {
                             Text(title(step)).font(.ui(13, .medium))
                             if !done { Text(note(step)).smallText().fixedSize(horizontal: false, vertical: true) }
                         }
                         Spacer(minLength: 8)
-                        if !done {
-                            Button("Review") { ui.edit(model.request(step, tunnel)) }.buttonStyle(Quiet()).fixedSize()
-                        }
+                        if !done { Button("Review") { ui.edit(model.request(step, tunnel)) }.buttonStyle(Quiet()).fixedSize() }
                     }
                 }
-            }.padding(14).background(
-                Color.ink.opacity(0.035), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }.padding(14).background(Color.ink.opacity(0.035), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
     }
     private func title(_ step: Monitor.VPNStep) -> String {
@@ -237,18 +210,14 @@ private struct VPNCard: View {
     }
     private func line(_ peer: VPNPeer) -> some View {
         HStack(spacing: 14) {
-            IconBox(
-                name: peer.host.isEmpty ? ResourcesList.deviceIcon(["hostname": peer.name]) : "network",
-                tint: !peer.enabled ? .dim : peer.status == .online ? .lime : .ice)
+            IconBox(name: peer.host.isEmpty ? ResourcesList.deviceIcon(["hostname": peer.name]) : "network", tint: !peer.enabled ? .dim : peer.status == .online ? .lime : .ice)
             VStack(alignment: .leading, spacing: 3) {
                 Text(peer.name).fontWeight(.semibold).lineLimit(1)
-                Text((peer.host.isEmpty ? peer.addresses.first ?? "" : peer.host) + " · " + peer.summary).smallText()
-                    .lineLimit(1)
+                Text((peer.host.isEmpty ? peer.addresses.first ?? "" : peer.host) + " · " + peer.summary).smallText().lineLimit(1)
             }
             Spacer(minLength: 8)
             if peer.received + peer.sent > 0 {
-                Text("↓ " + Format.bytes(String(peer.received)) + "   ↑ " + Format.bytes(String(peer.sent))).smallText()
-                    .monospacedDigit()
+                Text("↓ " + Format.bytes(String(peer.received)) + "   ↑ " + Format.bytes(String(peer.sent))).smallText().monospacedDigit()
             }
             Menu {
                 Button("Rename", systemImage: "pencil") { ui.sheet = .vpn(.rename(tunnel, peer)) }
@@ -256,22 +225,15 @@ private struct VPNCard: View {
                 Divider()
                 Button("Remove", systemImage: "trash", role: .destructive) { removing = Removal(peer: peer) }
             } label: {
-                Image(systemName: "ellipsis").frame(width: 26, height: 26).contentShape(
-                    Rectangle()
-                )
-                .accessibilityLabel("Actions for " + peer.name)
+                Image(systemName: "ellipsis").frame(width: 26, height: 26).contentShape(Rectangle())
+                    .accessibilityLabel("Actions for " + peer.name)
             }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         }.opacity(peer.enabled ? 1 : 0.6)
     }
-    private func run(
-        _ title: String, _ details: String, demo: @escaping (inout VPNState) -> Void,
-        _ work: @escaping (VPNClient) async throws -> Void
-    ) {
+    private func run(_ title: String, _ details: String, demo: @escaping (inout VPNState) -> Void, _ work: @escaping (VPNClient) async throws -> Void) {
         issue = ""
         Task {
-            do { try await model.changeVPN(title, details, demo: demo, work) } catch {
-                issue = error.localizedDescription
-            }
+            do { try await model.changeVPN(title, details, demo: demo, work) } catch { issue = error.localizedDescription }
         }
     }
     private func toggle() {
@@ -304,9 +266,7 @@ private struct VPNCard: View {
         } else {
             // Devices that also belong to another VPN stay.
             let own = tunnel.peers.filter { model.links($0) == [tunnel.id] }.map(\.id)
-            run("Deleted " + tunnel.name, "WireGuard VPN") {
-                $0.tunnels.removeAll { $0.id == tunnel.id }
-            } _: { client in
+            run("Deleted " + tunnel.name, "WireGuard VPN") { $0.tunnels.removeAll { $0.id == tunnel.id } } _: { client in
                 try await client.remove(tunnel: tunnel.id)
                 for id in own { try await client.remove(peer: id) }
                 try await client.apply()
@@ -316,13 +276,9 @@ private struct VPNCard: View {
 }
 extension VPNState {
     mutating func edit(_ peer: String, _ change: (inout VPNPeer) -> Void) {
-        for i in tunnels.indices {
-            for j in tunnels[i].peers.indices where tunnels[i].peers[j].id == peer { change(&tunnels[i].peers[j]) }
-        }
+        for i in tunnels.indices { for j in tunnels[i].peers.indices where tunnels[i].peers[j].id == peer { change(&tunnels[i].peers[j]) } }
     }
 }
 extension Monitor {
-    func links(_ peer: VPNPeer) -> [String] {
-        (vpn?.tunnels ?? []).filter { $0.peers.contains { $0.id == peer.id } }.map(\.id)
-    }
+    func links(_ peer: VPNPeer) -> [String] { (vpn?.tunnels ?? []).filter { $0.peers.contains { $0.id == peer.id } }.map(\.id) }
 }

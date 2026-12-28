@@ -38,8 +38,8 @@ struct Review: View {
                         change.resource == .host
                             ? "Applying reloads Unbound, including other pending DNS edits."
                             : change.resource == .blocklist
-                                ? "Applying downloads the lists and updates Unbound. This can take a minute or two."
-                                : "Applying reloads the filter and may activate other pending changes. Keep an alternative way to reach the firewall."
+                            ? "Applying downloads the lists and updates Unbound. This can take a minute or two."
+                            : "Applying reloads the filter and may activate other pending changes. Keep an alternative way to reach the firewall."
                     ).smallText().fixedSize(horizontal: false, vertical: true)
                     if !timed {
                         Toggle("I understand this change applies immediately without timed rollback.", isOn: $confirmed)
@@ -60,7 +60,6 @@ struct Review: View {
                         }.eyebrow()
                         ForEach(change.displayKeys, id: \.self) { key in
                             Divider()
-
                             HStack(alignment: .top) {
                                 Text(FormSchema.title(key, in: change.resource)).foregroundStyle(Color.dim).frame(
                                     width: 154, alignment: .leading)
@@ -68,10 +67,8 @@ struct Review: View {
                                     Text(change.schema.label(key, change.original[key] ?? "")).frame(
                                         maxWidth: .infinity, alignment: .leading)
                                 }
-                                Text(change.schema.label(key, change.fields[key] ?? "")).foregroundStyle(
-                                    Color.accent
-                                )
-                                .fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading)
+                                Text(change.schema.label(key, change.fields[key] ?? "")).foregroundStyle(Color.accent)
+                                    .fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading)
                             }.textSelection(.enabled)
                         }
                     }.panel(16)

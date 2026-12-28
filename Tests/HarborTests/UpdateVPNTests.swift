@@ -6,11 +6,8 @@ import XCTest
 final class FirmwareTests: XCTestCase {
     func testReadsAnUpdate() {
         let info = FirmwareInfo([
-            "status": "update", "status_reboot": "1",
-            "status_msg":
-                "There are 2 updates available, total download size is 120.4MiB. This update requires a reboot.",
-            "last_check": "Sat Dec 26 10:00:00 CET 2026",
-            "product": ["product_version": "26.1.11", "product_check": ["last_check": "x"]] as Object,
+            "status": "update", "status_reboot": "1", "status_msg": "There are 2 updates available, total download size is 120.4MiB. This update requires a reboot.",
+            "last_check": "Sat Dec 26 10:00:00 CET 2026", "product": ["product_version": "26.1.11", "product_check": ["last_check": "x"]] as Object,
             "all_packages": [
                 "opnsense": ["name": "opnsense", "old": "26.1.11", "new": "26.1.12", "reason": "upgrade"],
                 "curl": ["name": "curl", "old": "8.1", "new": "8.2", "reason": "upgrade"],
@@ -24,17 +21,11 @@ final class FirmwareTests: XCTestCase {
         XCTAssertEqual(info.facts, "You have 26.1.11 · 120.4 MB · Restarts the firewall")
     }
     func testNoUpdateAndEmptyPHPLists() {
-        let current = FirmwareInfo([
-            "status": "none", "all_packages": [] as [Any],
-            "product": ["product_version": "26.1", "product_check": ["a": "b"]] as Object,
-        ])
+        let current = FirmwareInfo(["status": "none", "all_packages": [] as [Any], "product": ["product_version": "26.1", "product_check": ["a": "b"]] as Object])
         XCTAssertEqual(current.state, .current)
         XCTAssertFalse(current.available)
         // Never checked since the last start.
-        XCTAssertEqual(
-            FirmwareInfo([
-                "status": "none", "product": ["product_version": "26.1", "product_check": NSNull()] as Object,
-            ]).state, .unknown)
+        XCTAssertEqual(FirmwareInfo(["status": "none", "product": ["product_version": "26.1", "product_check": NSNull()] as Object]).state, .unknown)
         XCTAssertEqual(FirmwareInfo([:]).state, .unknown)
         XCTAssertEqual(FirmwareInfo(["status": "upgrade", "upgrade_major_version": "26.7"]).target, "26.7")
     }
@@ -48,9 +39,7 @@ final class FirmwareTests: XCTestCase {
         XCTAssertNil(FirmwareRun.failure("Updating packages\n***DONE***"))
     }
     func testReleaseNotesAreReadable() {
-        let text = FirmwareInfo.plain(
-            "<style>p{}</style><p>Hi &amp; welcome</p>\n<ul>\n<li>one</li>\n<li>two &lt;x&gt;</li></ul><p>Bye<br/>now</p>"
-        )
+        let text = FirmwareInfo.plain("<style>p{}</style><p>Hi &amp; welcome</p>\n<ul>\n<li>one</li>\n<li>two &lt;x&gt;</li></ul><p>Bye<br/>now</p>")
         XCTAssertEqual(text, "Hi & welcome\n• one\n• two <x>\n\nBye\nnow")
     }
 }
@@ -76,8 +65,7 @@ private actor TunnelDouble {
         case "general/set":
             enabled = (body["general"] as? Row)?["enabled"] ?? ""
             return try pack(["result": "saved"])
-        case "server/searchServer":
-            return try pack(["rows": servers.map { $1.merging(["uuid": $0, "instance": "0"]) { a, _ in a } }])
+        case "server/searchServer": return try pack(["rows": servers.map { $1.merging(["uuid": $0, "instance": "0"]) { a, _ in a } }])
         case "client/searchClient": return try pack(["rows": clients.map { $1.merging(["uuid": $0]) { a, _ in a } }])
         case "service/show": return try pack(["rows": [] as [Any]])
         case "service/reconfigure":
@@ -85,9 +73,7 @@ private actor TunnelDouble {
             return try pack(["result": "ok"])
         case "server/addServer", "client/addClient":
             let server = parts[1] == "server"
-            if !server && refusePeer {
-                return try pack(["result": "failed", "validations": ["client.pubkey": "Bad key"]])
-            }
+            if !server && refusePeer { return try pack(["result": "failed", "validations": ["client.pubkey": "Bad key"]]) }
             let new = UUID().uuidString.lowercased()
             if server { servers[new] = body["server"] as? Row } else { clients[new] = body["client"] as? Row }
             return try pack(["result": "saved", "uuid": new])
@@ -132,9 +118,7 @@ final class VPNTests: XCTestCase {
         XCTAssertEqual(IPv4Network("0.0.0.0/0")?.cidr, "0.0.0.0/0")
         XCTAssertEqual(IPv4Network("10.10.10.1/24")?.free(besides: ["10.10.10.2/32", "10.10.10.4/32"]), "10.10.10.3")
         XCTAssertNil(IPv4Network("10.0.0.1/30")?.free(besides: ["10.0.0.2/32"]))
-        for bad in ["", "1.2.3", "1.2.3.256", "1.2.3.4/33", "1.2.3.4/", "a.b.c.d", "1.2.3.4/8/8"] {
-            XCTAssertNil(IPv4Network(bad), bad)
-        }
+        for bad in ["", "1.2.3", "1.2.3.256", "1.2.3.4/33", "1.2.3.4/", "a.b.c.d", "1.2.3.4/8/8"] { XCTAssertNil(IPv4Network(bad), bad) }
         XCTAssertEqual(IPv4Network("100.72.1.1")?.reach, .shared)
         XCTAssertEqual(IPv4Network("172.20.1.1/12")?.reach, .local)
         XCTAssertEqual(IPv4Network("8.8.8.8")?.reach, .open)
@@ -156,18 +140,13 @@ final class VPNTests: XCTestCase {
         XCTAssertEqual(file.peers.first?.host, "2001:db8::1")
         XCTAssertEqual(file.peers.first?.port, "51820")
         XCTAssertTrue(file.takesEverything)
-        for bad in [
-            "", "hello", Self.file.replacingOccurrences(of: Self.secret, with: "abc"),
-            Self.file.replacingOccurrences(of: Self.peer, with: "abc"),
-            Self.file.replacingOccurrences(of: "0.0.0.0/0", with: "x"),
-        ] { XCTAssertThrowsError(try VPNFile(bad)) }
+        for bad in ["", "hello", Self.file.replacingOccurrences(of: Self.secret, with: "abc"), Self.file.replacingOccurrences(of: Self.peer, with: "abc"),
+            Self.file.replacingOccurrences(of: "0.0.0.0/0", with: "x")] { XCTAssertThrowsError(try VPNFile(bad)) }
         // What a phone scans must read back the same.
         let keys = VPNKeys()
-        let made = try VPNFile(
-            VPNFile.device(
-                keys: keys, address: "10.10.10.2/32", dns: "192.168.1.1", server: Self.peer, shared: VPNKeys.shared(),
-                allowed: ["192.168.1.0/24", "10.10.10.0/24"],
-                endpoint: VPNInput.endpoint("home.example.com", "51820")))
+        let made = try VPNFile(VPNFile.device(
+            keys: keys, address: "10.10.10.2/32", dns: "192.168.1.1", server: Self.peer, shared: VPNKeys.shared(), allowed: ["192.168.1.0/24", "10.10.10.0/24"],
+            endpoint: VPNInput.endpoint("home.example.com", "51820")))
         XCTAssertEqual(made.secret, keys.secret)
         XCTAssertEqual(made.peers.first?.allowed, ["192.168.1.0/24", "10.10.10.0/24"])
         XCTAssertEqual(made.peers.first?.host, "home.example.com")
@@ -176,16 +155,13 @@ final class VPNTests: XCTestCase {
     @MainActor func testTheCodeScans() throws {
         let keys = VPNKeys()
         let text = VPNFile.device(
-            keys: keys, address: "10.10.10.2/32", dns: "192.168.1.1", server: Self.peer, shared: VPNKeys.shared(),
-            allowed: ["0.0.0.0/0", "::/0"],
+            keys: keys, address: "10.10.10.2/32", dns: "192.168.1.1", server: Self.peer, shared: VPNKeys.shared(), allowed: ["0.0.0.0/0", "::/0"],
             endpoint: "home.example.com:51820")
-        let code = try XCTUnwrap(VPNSheet.code(text))
+        let code = try XCTUnwrap(QRCode.image(text))
         // A white margin, as on screen.
         let image = CIImage(cgImage: code)
         let page = image.composited(over: CIImage(color: .white).cropped(to: image.extent.insetBy(dx: -40, dy: -40)))
-        let found = CIDetector(
-            ofType: CIDetectorTypeQRCode, context: CIContext(), options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])?
-            .features(in: page)
+        let found = CIDetector(ofType: CIDetectorTypeQRCode, context: CIContext(), options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])?.features(in: page)
         XCTAssertEqual((found?.first as? CIQRCodeFeature)?.messageString, text)
     }
     func testInput() {
@@ -193,29 +169,20 @@ final class VPNTests: XCTestCase {
         XCTAssertEqual(VPNInput.split("[2001:db8::1]:51820").host, "2001:db8::1")
         XCTAssertEqual(VPNInput.split("home.example.com:51820").port, "51820")
         XCTAssertEqual(VPNInput.split("").host, "")
-        for good in ["home.example.com", "8.8.8.8", "2001:db8::1", "a-b.dyndns.org"] {
-            XCTAssertTrue(VPNInput.host(good), good)
-        }
-        for bad in ["", "https://x.com", "x.com:80", "8.8.8.8/24", "a b.com", "1.2.3", "home"] {
-            XCTAssertFalse(VPNInput.host(bad), bad)
-        }
+        for good in ["home.example.com", "8.8.8.8", "2001:db8::1", "a-b.dyndns.org"] { XCTAssertTrue(VPNInput.host(good), good) }
+        for bad in ["", "https://x.com", "x.com:80", "8.8.8.8/24", "a b.com", "1.2.3", "home"] { XCTAssertFalse(VPNInput.host(bad), bad) }
         XCTAssertFalse(VPNInput.port("0") || VPNInput.port("65536") || VPNInput.port("a"))
     }
     func testCreateAddChangeRemove() async throws {
         let box = TunnelDouble()
         let client = box.client
         let keys = VPNKeys()
-        try await client.create([
-            "enabled": "1", "name": "Home", "pubkey": keys.open, "privkey": keys.secret, "port": "51820",
-            "tunneladdress": "10.10.10.1/24",
-        ])
+        try await client.create(["enabled": "1", "name": "Home", "pubkey": keys.open, "privkey": keys.secret, "port": "51820", "tunneladdress": "10.10.10.1/24"])
         var state = try await client.read()
         XCTAssertTrue(state.enabled)
         let tunnel = try XCTUnwrap(state.tunnels.first)
         XCTAssertEqual(tunnel.device, "wg0")
-        let id = try await client.addPeer(
-            ["enabled": "1", "name": "iPhone", "pubkey": Self.peer, "tunneladdress": "10.10.10.2/32"], tunnel: tunnel.id
-        )
+        let id = try await client.addPeer(["enabled": "1", "name": "iPhone", "pubkey": Self.peer, "tunneladdress": "10.10.10.2/32"], tunnel: tunnel.id)
         try await client.change(peer: id, tunnels: [tunnel.id], ["name": "Phone"])
         state = try await client.read()
         XCTAssertEqual(state.tunnels.first?.peers.map(\.name), ["Phone"])
@@ -250,24 +217,10 @@ final class VPNTests: XCTestCase {
     func testLiveStatus() throws {
         let state = try VPNClient.parse(
             general: ["general": ["enabled": "1"]],
-            servers: [
-                "rows": [
-                    [
-                        "uuid": "a", "name": "Home", "enabled": "1", "instance": "1", "tunneladdress": "10.1.1.1/24",
-                        "peers": "p",
-                    ]
-                ]
-            ],
+            servers: ["rows": [["uuid": "a", "name": "Home", "enabled": "1", "instance": "1", "tunneladdress": "10.1.1.1/24", "peers": "p"]]],
             clients: ["rows": [["uuid": "p", "name": "Mac", "enabled": "1", "pubkey": "K", "servers": "a"]]],
-            live: [
-                "rows": [
-                    ["if": "wg1", "type": "interface", "status": "up"],
-                    [
-                        "if": "wg1", "type": "peer", "public-key": "K", "latest-handshake-age": 12, "transfer-rx": 5,
-                        "transfer-tx": 6,
-                    ] as Object,
-                ]
-            ])
+            live: ["rows": [["if": "wg1", "type": "interface", "status": "up"],
+                ["if": "wg1", "type": "peer", "public-key": "K", "latest-handshake-age": 12, "transfer-rx": 5, "transfer-tx": 6] as Object]])
         let tunnel = try XCTUnwrap(state.tunnels.first)
         XCTAssertTrue(tunnel.up)
         XCTAssertEqual(tunnel.peers.first?.status, .online)
@@ -296,9 +249,7 @@ final class VPNTests: XCTestCase {
         let other = VPNTunnel(id: "b", name: "Other", port: "51821", instance: "1")
         XCTAssertFalse(model.isDone(.port, other))
         // Demo changes stay in the sample data.
-        try await model.changeVPN("Test", "", demo: { $0.tunnels.append(tunnel) }) { _ in
-            XCTFail("Must not reach a firewall")
-        }
+        try await model.changeVPN("Test", "", demo: { $0.tunnels.append(tunnel) }) { _ in XCTFail("Must not reach a firewall") }
         XCTAssertEqual(model.vpn?.tunnels.count, 1)
         XCTAssertEqual(model.suggestedPort, "51821")
     }

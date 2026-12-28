@@ -140,9 +140,7 @@ extension Change {
         var result = self
         for (key, value) in seed {
             guard schema.values[key] != nil, JSONFields.visible(key), !FormSchema.excluded.contains(key) else {
-                throw Problem(
-                    "The proposal uses a setting this firewall doesn’t have (\(key)). Ask again or make the change yourself."
-                )
+                throw Problem("The proposal uses a setting this firewall doesn’t have (\(key)). Ask again or make the change yourself.")
             }
             result.fields[key] = try schema.fit(value, for: key)
         }

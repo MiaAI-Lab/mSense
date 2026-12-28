@@ -2,10 +2,7 @@ import SwiftUI
 
 /// Appearance choices. OLED is the dark theme with every surface at true black.
 enum Theme: String, CaseIterable {
-    case system = "System"
-    case light = "Light"
-    case dark = "Dark"
-    case oled = "OLED"
+    case system = "System", light = "Light", dark = "Dark", oled = "OLED"
     static let key = "harborStyle"
     static let standard = Theme.oled.rawValue
     static func scheme(_ stored: String) -> ColorScheme? {
@@ -52,14 +49,13 @@ extension View {
         modifier(PanelSurface(inset: inset, radius: radius))
     }
     /// The backdrop behind every sheet.
-    func sheetSurface(edge: Bool = false) -> some View { modifier(SheetSurface(edge: edge)) }
+    func sheetSurface() -> some View { modifier(SheetSurface()) }
     func oledBackdrop() -> some View { modifier(OLEDBackdrop()) }
     func eyebrow() -> some View {
         font(.ui(10.5, .semibold)).tracking(0.7).textCase(.uppercase).foregroundStyle(Color.dim)
     }
     func titleFont(_ size: CGFloat = 17) -> some View {
-        let size = size
-        return font(.ui(size, .semibold)).tracking(-0.35).foregroundStyle(Color.ink)
+        font(.ui(size, .semibold)).tracking(-0.35).foregroundStyle(Color.ink)
     }
     func smallText() -> some View { font(.ui(12)).foregroundStyle(Color.dim) }
     func inputStyle() -> some View {
@@ -75,7 +71,6 @@ extension View {
     }
 }
 struct SheetSurface: ViewModifier {
-    var edge: Bool
     @AppStorage(Theme.key) private var style = Theme.standard
     @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
@@ -98,7 +93,7 @@ struct PanelSurface: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let dark = scheme == .dark
         let oled = dark && style == Theme.oled.rawValue
-        content.padding(inset == 0 ? 0 : inset)
+        content.padding(inset)
             // The shadow belongs to the shape alone. On the whole card it would be drawn again for every changed number.
             .background {
                 shape.fill(oled ? OLED.card : dark ? Color.white.opacity(0.055) : Color.white.opacity(0.78))
@@ -108,9 +103,8 @@ struct PanelSurface: ViewModifier {
                 shape.strokeBorder(
                     LinearGradient(
                         colors: oled
-                            ? [OLED.edge, OLED.edge]
-                            : dark
-                                ? [.white.opacity(0.17), .white.opacity(0.05)] : [.white, Color.hair.opacity(0.7)],
+                            ? [OLED.edge, OLED.edge] : dark
+                            ? [.white.opacity(0.17), .white.opacity(0.05)] : [.white, Color.hair.opacity(0.7)],
                         startPoint: .top, endPoint: .bottom), lineWidth: 1)
             )
     }
@@ -160,14 +154,12 @@ private struct OLEDButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let large = size == .large
         let height: CGFloat = (large ? 30 : 24)
-        configuration.label.lineLimit(1).foregroundStyle(
-            text ?? (configuration.role == .destructive ? Color.coral : Color.accent)
-        )
-        .opacity(enabled ? 1 : 0.4)
-        .padding(.horizontal, circle ? 0 : 14)
-        .frame(maxWidth: sizing == .flexible ? .infinity : nil).frame(width: circle ? height : nil)
-        .frame(minHeight: height).background(enabled ? fill : fill.mix(with: .black, by: 0.6), in: Capsule())
-        .brightness(configuration.isPressed ? 0.07 : 0).contentShape(Capsule())
+        configuration.label.lineLimit(1).foregroundStyle(text ?? (configuration.role == .destructive ? Color.coral : Color.accent))
+            .opacity(enabled ? 1 : 0.4)
+            .padding(.horizontal, circle ? 0 : 14)
+            .frame(maxWidth: sizing == .flexible ? .infinity : nil).frame(width: circle ? height : nil)
+            .frame(minHeight: height).background(enabled ? fill : fill.mix(with: .black, by: 0.6), in: Capsule())
+            .brightness(configuration.isPressed ? 0.07 : 0).contentShape(Capsule())
     }
 }
 /// Menus only accept a plain button style, so they get their own.
@@ -175,9 +167,7 @@ struct MenuGlass: ButtonStyle {
     let round: Bool
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.fontWeight(.medium).foregroundStyle(round ? Color.ink : Color.accent).lineLimit(1)
-            .padding(.horizontal, round ? 0 : 16).frame(width: round ? 30 : nil).frame(
-                height: 30
-            )
+            .padding(.horizontal, round ? 0 : 16).frame(width: round ? 30 : nil).frame(height: 30)
             .contentShape(Capsule()).glazed(.regular.interactive(), in: Capsule(), fill: OLED.control)
     }
 }
@@ -187,11 +177,9 @@ struct RoundGlass: PrimitiveButtonStyle {
     @Environment(\.colorScheme) private var scheme
     func makeBody(configuration: Configuration) -> some View {
         if style == Theme.oled.rawValue && scheme == .dark {
-            Button(configuration).buttonStyle(OLEDButton(text: .ink, circle: true)).controlSize(
-                size)
+            Button(configuration).buttonStyle(OLEDButton(text: .ink, circle: true)).controlSize(size)
         } else {
-            Button(configuration).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(size)
-                .clearGlass()
+            Button(configuration).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(size).clearGlass()
         }
     }
 }
@@ -207,27 +195,20 @@ struct Ambient: View {
         let level = (dark ? 0.12 : 0.19) * strength
         ZStack {
             Color.page
-            if !(dark && style == Theme.oled.rawValue) {
-                GeometryReader { area in
-                    let w = area.size.width
-                    let h = area.size.height
-                    ZStack {
-                        glow((dark ? .white : tone).opacity(level), w * 0.62).position(x: w * 0.12, y: 0)
-                        glow((dark ? .white : Color.iris).opacity(level * 0.85), w * 0.55).position(
-                            x: w * 0.95, y: h * 0.12)
-                        glow((dark ? .white : Color.ice).opacity(level * (dark ? 0.4 : 0.7)), w * 0.6).position(
-                            x: w * 0.6, y: h * 1.05)
-                    }
+            if !(dark && style == Theme.oled.rawValue) { GeometryReader { area in
+                let w = area.size.width
+                let h = area.size.height
+                ZStack {
+                    glow((dark ? .white : tone).opacity(level), w * 0.62).position(x: w * 0.12, y: 0)
+                    glow((dark ? .white : Color.iris).opacity(level * 0.85), w * 0.55).position(x: w * 0.95, y: h * 0.12)
+                    glow((dark ? .white : Color.ice).opacity(level * (dark ? 0.4 : 0.7)), w * 0.6).position(x: w * 0.6, y: h * 1.05)
                 }
-            }
+            } }
         }.accessibilityHidden(true)
     }
     private func glow(_ color: Color, _ radius: CGFloat) -> some View {
-        Rectangle().fill(
-            RadialGradient(
-                colors: [color, color.opacity(0)], center: .center, startRadius: 0, endRadius: max(1, radius))
-        )
-        .frame(width: radius * 2, height: radius * 2)
+        Rectangle().fill(RadialGradient(colors: [color, color.opacity(0)], center: .center, startRadius: 0, endRadius: max(1, radius)))
+            .frame(width: radius * 2, height: radius * 2)
     }
 }
 struct Badge: View {
@@ -254,11 +235,9 @@ struct Primary: PrimitiveButtonStyle {
         let fill = danger ? Color(red: 0.78, green: 0.19, blue: 0.28) : oled ? Color.accentButton : Color.accentFill
         let size: ControlSize = .large
         if oled {
-            Button(configuration).buttonStyle(OLEDButton(fill: fill, text: .white)).controlSize(size).fontWeight(
-                .semibold)
+            Button(configuration).buttonStyle(OLEDButton(fill: fill, text: .white)).controlSize(size).fontWeight(.semibold)
         } else {
-            Button(configuration).lineLimit(1).buttonStyle(.glassProminent).controlSize(size).fontWeight(.semibold)
-                .tint(fill)
+            Button(configuration).lineLimit(1).buttonStyle(.glassProminent).controlSize(size).fontWeight(.semibold).tint(fill)
         }
     }
 }
@@ -272,10 +251,8 @@ struct Quiet: PrimitiveButtonStyle {
         if style == Theme.oled.rawValue && scheme == .dark {
             Button(configuration).buttonStyle(OLEDButton()).controlSize(size).fontWeight(.medium)
         } else {
-            Button(configuration).lineLimit(1).foregroundStyle(
-                configuration.role == .destructive ? Color.coral : Color.accent
-            )
-            .buttonStyle(.glass).controlSize(size).fontWeight(.medium).clearGlass()
+            Button(configuration).lineLimit(1).foregroundStyle(configuration.role == .destructive ? Color.coral : Color.accent)
+                .buttonStyle(.glass).controlSize(size).fontWeight(.medium).clearGlass()
         }
     }
 }

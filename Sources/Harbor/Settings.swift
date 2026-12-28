@@ -33,7 +33,7 @@ private struct ForgetStyle: ViewModifier {
 struct ConnectionSheet: View {
     var model: Monitor
     @State var draft: Profile
-    @State private var confirm = false
+    @State private var forgetting: Profile?
     @State private var importing = false
     @Environment(Workspace.self) private var ui: Workspace?
     @AppStorage("aiProvider") private var ai = ""
@@ -44,8 +44,11 @@ struct ConnectionSheet: View {
     @AppStorage("auto") var auto = true
     @AppStorage("showHarborMenu") var menu = false
     @Environment(\.dismiss) var dismiss
+    private var adding: Bool { model.live && ui?.adding == true }
+    /// The form is for a firewall that isn't connected yet.
+    private var blank: Bool { adding || !model.live }
     var changed: Bool {
-        !model.live || model.profile.key != draft.key || model.profile.secret != draft.secret
+        blank || model.profile.key != draft.key || model.profile.secret != draft.secret
             || model.profile.address != draft.address || model.profile.pin != draft.pin
     }
     var importButton: some View {
@@ -72,11 +75,16 @@ struct ConnectionSheet: View {
                     }.buttonStyle(Primary()).environment(\.tall, true)
                 }.panel()
             } else {
+                if model.live && !adding {
+                    FirewallList {
+                        clear(Profile())
+                        ui?.adding = true
+                    } forget: { forgetting = $0 }
+                }
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
-                        Text("Firewall connection").titleFont(15)
+                        Text(adding ? "New firewall" : "Firewall connection").titleFont(15)
                         Spacer()
-
                         Button("Import key file", systemImage: "doc.badge.plus") { importing = true }
                             .buttonStyle(Quiet()).fixedSize()
                     }
@@ -85,9 +93,13 @@ struct ConnectionSheet: View {
                             Text("Address").fontWeight(.medium)
                             TextField("https://firewall.local", text: $draft.address).inputStyle()
                                 .onChange(of: draft.address) {
+                                    guard draft.address != model.profile.address else { return }
                                     draft.pin = ""
-                                    draft.key = ""
-                                    draft.secret = ""
+                                    // Saved credentials never go to another address. Ones just typed or imported stay.
+                                    if draft.key == model.profile.key || draft.secret == model.profile.secret {
+                                        draft.key = ""
+                                        draft.secret = ""
+                                    }
                                     model.observed = ""
                                     issue = ""
                                     info = ""
@@ -121,13 +133,12 @@ struct ConnectionSheet: View {
                         }.smallText()
                     }
                     Text(
-                        "Create a key from the user’s row in System → Access → Users. Credentials are stored in "
-                            + ("your login") + " Keychain after a successful API read."
+                        "Create a key from the user’s row in System → Access → Users. Credentials are stored in " + ("your login") + " Keychain after a successful API read."
                     ).smallText().fixedSize(horizontal: false, vertical: true)
                     ActionBar {
-                        if model.live {
-                            Button("Forget firewall", role: .destructive) { confirm = true }.modifier(ForgetStyle())
-
+                        if adding { Button("Cancel") { stopAdding() }.buttonStyle(Quiet()) }
+                        if !blank {
+                            Button("Forget firewall", role: .destructive) { forgetting = model.profile }.modifier(ForgetStyle())
                             Button("Try demo") {
                                 dismiss()
                                 model.tryDemo()
@@ -135,18 +146,19 @@ struct ConnectionSheet: View {
                         }
                         RowSpacer()
                         if model.busy { ProgressView().controlSize(.small) }
-                        Button(model.live && !changed ? "Test connection" : "Connect") {
+                        Button(changed ? "Connect" : "Test connection") {
                             Task {
                                 issue = ""
                                 let test = !changed
                                 draft.key = draft.key.clean
                                 draft.secret = draft.secret.clean
-                                if test { await model.refresh() } else { await model.refresh(connecting: draft) }
+                                if test { await model.refresh() } else { await model.refresh(connecting: draft, adding: adding) }
                                 if model.error.isEmpty {
                                     if test {
                                         info =
                                             "Connected. \(model.rows.count) sections loaded, \(model.issues.count) unavailable."
                                     } else {
+                                        ui?.adding = false
                                         dismiss()
                                     }
                                 }
@@ -163,8 +175,7 @@ struct ConnectionSheet: View {
                     Text("Appearance").fontWeight(.medium)
                     RowSpacer()
                     GlassTabs(
-                        items: Theme.allCases.map { .init(id: $0.rawValue, title: $0.rawValue) }, selection: $style,
-                        fill: true
+                        items: Theme.allCases.map { .init(id: $0.rawValue, title: $0.rawValue) }, selection: $style, fill: true
                     ).modifier(RowWidth(width: 320))
                 }
                 Divider()
@@ -174,14 +185,12 @@ struct ConnectionSheet: View {
                     AccentPicker()
                 }
                 Divider()
-
                 HStack {
                     Text("Auto-refresh").fontWeight(.medium)
                     Spacer()
                     Text("Traffic every 4 seconds").smallText()
                     Toggle("Auto-refresh", isOn: $auto).toggleStyle(.switch).labelsHidden()
                 }
-
                 Divider()
                 HStack {
                     Text("Show mSense in the menu bar").fontWeight(.medium)
@@ -192,15 +201,25 @@ struct ConnectionSheet: View {
                 HStack {
                     Text("AI assistant").fontWeight(.medium)
                     Spacer()
-                    Text(AIProvider(rawValue: ai)?.title ?? "Not set up").smallText()
-                    Button(ai.isEmpty ? "Set up" : "Change") {
+                    Text(AIProvider.saved(ai)?.title ?? "Not set up").smallText()
+                    Button(AIProvider.saved(ai) == nil ? "Set up" : "Change") {
                         dismiss()
                         ui?.ask()
                         ui?.choosingAI = true
                     }.buttonStyle(Quiet(small: true))
                 }
+                Divider()
+                HStack {
+                    Text("Privacy policy").fontWeight(.medium)
+                    Spacer()
+                    Button("Read") { ui?.sheet = .privacy }.buttonStyle(Quiet(small: true))
+                }
             }.panel()
-        }.sheetFit(545, padding: 23, height: 840)
+        }.sheetFit(545, padding: 23, height: 840, grows: true)
+            // The page can be kept after closing, so it follows a firewall that was forgotten or came from the Mac.
+            .onChange(of: model.profile.login) { draft = model.profile }
+            .onAppear { if adding { clear(Profile()) } }
+            .onDisappear { ui?.adding = false }
             .tint(Color.accent).disabled(model.busy).interactiveDismissDisabled(model.busy)
             .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
                 do {
@@ -215,16 +234,30 @@ struct ConnectionSheet: View {
                     info = "Key and secret imported. Check the address before connecting."
                 } catch { issue = error.localizedDescription }
             }
-            .alert("Forget this firewall?", isPresented: $confirm) {
+            .alert(
+                "Forget \(forgetting?.title ?? "this firewall")?",
+                isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }), presenting: forgetting
+            ) { item in
                 Button("Forget firewall", role: .destructive) {
-                    let address = model.profile.address
-                    model.disconnect()
-                    if !model.live { ChatStore(address).erase() }
-                    if !model.live { dismiss() }
+                    Task {
+                        await model.forget(item.id)
+                        if !model.live { dismiss() }
+                    }
                 }
                 Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Its address, key and secret are removed from this device’s Keychain.")
+            } message: { _ in
+                Text("Its address, key and secret are removed from this device’s Keychain, and its Ask AI conversations are deleted.")
             }
+    }
+    private func clear(_ new: Profile) {
+        draft = new
+        info = ""
+        issue = ""
+        model.error = ""
+        model.observed = ""
+    }
+    private func stopAdding() {
+        ui?.adding = false
+        clear(model.profile)
     }
 }

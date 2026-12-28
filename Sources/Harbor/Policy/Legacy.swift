@@ -131,36 +131,32 @@ struct LegacyBrowser: View {
             } else {
                 SearchBox(text: $filter, hint: "Filter original rules")
                 List {
-                    ForEach(records.indices, id: \.self) { i in
-                        let row = records[i]
+                    ForEach(Array(records.enumerated()), id: \.offset) { i, row in
                         if row.matches(filter) {
                             Adaptive {
                                 HStack {
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        Text(row.ruleTitle).fontWeight(.medium)
-                                        Text(
-                                            model.displayInterface(row.ruleInterface) + " · " + row.field("action")
-                                                + " · "
-                                                + row.endpoint("source") + " → " + row.endpoint("destination")
-                                        ).smallText()
-                                    }
-                                    Spacer()
-                                    Badge(title: row.isEnabled ? "On" : "Off", tone: row.isEnabled ? .lime : .dim)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(row.ruleTitle).fontWeight(.medium)
+                                    Text(
+                                        model.displayInterface(row.ruleInterface) + " · " + row.field("action") + " · "
+                                            + row.endpoint("source") + " → " + row.endpoint("destination")
+                                    ).smallText()
+                                }
+                                Spacer()
+                                Badge(title: row.isEnabled ? "On" : "Off", tone: row.isEnabled ? .lime : .dim)
                                 }
                                 HStack {
-                                    Button("Open") {
-                                        ui.console(
-                                            ConsoleRoute.legacy(row, interfaces: model.rows[.interfaces] ?? []),
-                                            match: row.firstValue("description"))
-                                    }.buttonStyle(Quiet())
-                                    Button("Copy to draft") { ui.edit(EditRequest(legacySource: row)) }.buttonStyle(
-                                        Quiet())
+                                Button("Open") {
+                                    ui.console(
+                                        ConsoleRoute.legacy(row, interfaces: model.rows[.interfaces] ?? []),
+                                        match: row.firstValue("description"))
+                                }.buttonStyle(Quiet())
+                                Button("Copy to draft") { ui.edit(EditRequest(legacySource: row)) }.buttonStyle(Quiet())
                                 }
                             }.padding(.vertical, 6)
                         }
                     }
-                }.listStyle(.inset).scrollContentBackground(.automatic).clipShape(
-                    RoundedRectangle(cornerRadius: 10))
+                }.listStyle(.inset).scrollContentBackground(.automatic).clipShape(RoundedRectangle(cornerRadius: 10))
             }
         }.padding(22).sheetFrame(650, 530).sheetSurface()
             .task {

@@ -36,9 +36,7 @@ private actor ApplianceDouble {
         requests.append((data == nil ? "GET " : "POST ") + path)
         func pack(_ object: Object) throws -> Data { try JSONSerialization.data(withJSONObject: object) }
         if path == "core/backup/backups/this", data == nil {
-            return try pack([
-                "items": [["id": "config-1726231234.0097.xml", "time": "1726231234.01", "filesize": 8000]]
-            ])
+            return try pack(["items":[["id":"config-1726231234.0097.xml","time":"1726231234.01","filesize":8000]]])
         }
         guard components.prefix(2).elementsEqual(["firewall", "filter"]) else { throw Problem("Unexpected resource") }
         if data == nil {

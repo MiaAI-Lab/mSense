@@ -181,7 +181,6 @@ final class ConsoleSession: NSObject, ObservableObject, WKNavigationDelegate, WK
             return
         }
         let name = (suggestedFilename as NSString).lastPathComponent
-
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name
         panel.message =
@@ -192,8 +191,7 @@ final class ConsoleSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         if (error as NSError).code != NSURLErrorCancelled { message = error.localizedDescription }
     }
     func webView(
-        _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
-        initiatedByFrame frame: WKFrameInfo,
+        _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping ([URL]?) -> Void
     ) {
         let panel = NSOpenPanel()
@@ -209,16 +207,14 @@ final class ConsoleSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         return alert
     }
     func webView(
-        _ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
-        initiatedByFrame frame: WKFrameInfo,
+        _ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping () -> Void
     ) {
         alert(message).runModal()
         completionHandler()
     }
     func webView(
-        _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
-        initiatedByFrame frame: WKFrameInfo,
+        _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping (Bool) -> Void
     ) {
         let prompt = alert(message)
@@ -283,8 +279,7 @@ struct ConsoleView: View {
                                 browser.found
                                     ? "Verify the interface and rule before editing" : "Find this rule after signing in"
                             ).smallText()
-                            Button("Find next") { browser.locate() }.keyboardShortcut("g").buttonStyle(
-                                Quiet(small: true))
+                            Button("Find next") { browser.locate() }.keyboardShortcut("g").buttonStyle(Quiet(small: true))
                             Button("Dismiss", systemImage: "xmark") { browser.match = "" }.labelStyle(.iconOnly)
                                 .buttonStyle(.plain)
                         }.padding(10).background(Color.accent.opacity(0.08))
@@ -292,7 +287,6 @@ struct ConsoleView: View {
                     if !browser.message.isEmpty { Notice(message: browser.message, tint: .amber) }
                     if browser.loading { ProgressView().progressViewStyle(.linear).controlSize(.small) }
                     if let web = browser.web { ConsoleHost(view: web).id(ObjectIdentifier(web)) } else { Spacer() }
-
                     Text(
                         "OPNsense web console  ·  Separate sign-in  ·  Changes here use the firewall’s own apply controls"
                     ).smallText().padding(8)

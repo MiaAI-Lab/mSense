@@ -6,19 +6,13 @@ struct UpdateBanner: View {
     @Environment(Workspace.self) private var ui
     var body: some View {
         if let run = model.run, run.active {
-            card(
-                "arrow.triangle.2.circlepath", .ice,
-                run.phase == .restarting ? "Your firewall is restarting" : "Updating your firewall",
-                "Keep it powered on. This can take several minutes.", "Show progress", prominent: false)
+            card("arrow.triangle.2.circlepath", .ice, run.phase == .restarting ? "Your firewall is restarting" : "Updating your firewall",
+                 "Keep it powered on. This can take several minutes.", "Show progress", prominent: false)
         } else if let info = model.update, info.available {
-            card(
-                "arrow.down.circle.fill", info.state == .upgrade ? .iris : .ice, info.headline, info.facts,
-                "View update", prominent: true)
+            card("arrow.down.circle.fill", info.state == .upgrade ? .iris : .ice, info.headline, info.facts, "View update", prominent: true)
         }
     }
-    func card(_ icon: String, _ tint: Color, _ title: String, _ detail: String, _ action: String, prominent: Bool)
-        -> some View
-    {
+    func card(_ icon: String, _ tint: Color, _ title: String, _ detail: String, _ action: String, prominent: Bool) -> some View {
         Adaptive(spacing: 14) {
             HStack(spacing: 14) {
                 IconBox(name: icon, tint: tint, size: 42)
@@ -97,13 +91,8 @@ struct FirmwareSheet: View {
     @ViewBuilder private var status: some View {
         HStack(spacing: 14) {
             IconBox(
-                name: info.available
-                    ? "arrow.down.circle.fill"
-                    : info.state == .problem
-                        ? "exclamationmark.triangle.fill"
-                        : info.state == .current ? "checkmark.circle.fill" : "shippingbox",
-                tint: info.available ? .ice : info.state == .problem ? .amber : info.state == .current ? .lime : .dim,
-                size: 48)
+                name: info.available ? "arrow.down.circle.fill" : info.state == .problem ? "exclamationmark.triangle.fill" : info.state == .current ? "checkmark.circle.fill" : "shippingbox",
+                tint: info.available ? .ice : info.state == .problem ? .amber : info.state == .current ? .lime : .dim, size: 48)
             VStack(alignment: .leading, spacing: 4) {
                 Text(info.headline).titleFont(19)
                 Text(info.facts).smallText().fixedSize(horizontal: false, vertical: true)
@@ -119,8 +108,7 @@ struct FirmwareSheet: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("What’s new").titleFont()
                 if let notes {
-                    Text(notes).font(.ui(13)).lineSpacing(3).textSelection(.enabled).frame(
-                        maxWidth: .infinity, alignment: .leading)
+                    Text(notes).font(.ui(13)).lineSpacing(3).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 } else if loadingNotes {
                     ProgressView().controlSize(.small)
                 } else {
@@ -129,8 +117,7 @@ struct FirmwareSheet: View {
             }.panel()
             if !info.packages.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(info.packages.count == 1 ? "1 package" : "\(info.packages.count) packages").titleFont()
-                        .padding(.bottom, 8)
+                    Text(info.packages.count == 1 ? "1 package" : "\(info.packages.count) packages").titleFont().padding(.bottom, 8)
                     // Plain rows: a large update lists a few hundred.
                     LazyVStack(spacing: 0) {
                         ForEach(info.packages) { item in
@@ -138,11 +125,8 @@ struct FirmwareSheet: View {
                             HStack(spacing: 8) {
                                 Text(item.name).fontWeight(.medium).lineLimit(1)
                                 Spacer(minLength: 8)
-                                Text(
-                                    ["upgrade", "downgrade"].contains(item.reason)
-                                        ? item.old + " → " + item.new : item.reason.sentence
-                                )
-                                .smallText().monospacedDigit().lineLimit(1)
+                                Text(["upgrade", "downgrade"].contains(item.reason) ? item.old + " → " + item.new : item.reason.sentence)
+                                    .smallText().monospacedDigit().lineLimit(1)
                             }.padding(.vertical, 6)
                         }
                     }
@@ -170,47 +154,29 @@ struct FirmwareSheet: View {
         let (icon, tint, title, detail): (String, Color, String, String) =
             switch run.phase {
             case .installing:
-                (
-                    "arrow.triangle.2.circlepath", .ice, run.major ? "Installing the upgrade" : "Installing the update",
-                    "The firewall does the work itself. You can close this window, but keep the firewall powered on."
-                )
+                ("arrow.triangle.2.circlepath", .ice, run.major ? "Installing the upgrade" : "Installing the update", "The firewall does the work itself. You can close this window, but keep the firewall powered on.")
             case .restarting:
-                (
-                    "power", .ice, "Restarting the firewall",
-                    "Your internet connection is down for now. mSense reconnects on its own."
-                )
+                ("power", .ice, "Restarting the firewall", "Your internet connection is down for now. mSense reconnects on its own.")
             case .finished:
-                (
-                    "checkmark.circle.fill", .lime, "Your firewall is up to date",
-                    "Now running OPNsense \(model.firmware)."
-                )
+                ("checkmark.circle.fill", .lime, "Your firewall is up to date", "Now running OPNsense \(model.firmware).")
             case .failed(let reason): ("exclamationmark.triangle.fill", .amber, "The update needs attention", reason)
             }
         VStack(spacing: 16) {
-            if run.active {
-                ProgressView().controlSize(.large).frame(height: 56)
-            } else {
-                IconBox(name: icon, tint: tint, size: 56)
-            }
+            if run.active { ProgressView().controlSize(.large).frame(height: 56) } else { IconBox(name: icon, tint: tint, size: 56) }
             Text(title).titleFont(20).multilineTextAlignment(.center)
-            Text(detail).foregroundStyle(Color.dim).multilineTextAlignment(.center).fixedSize(
-                horizontal: false, vertical: true)
+            Text(detail).foregroundStyle(Color.dim).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }.frame(maxWidth: 440).frame(maxWidth: .infinity).padding(.vertical, 22)
         if !run.log.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("Details").titleFont()
                     Spacer()
-                    Button(showLog ? "Hide" : "Show") { showLog.toggle() }.buttonStyle(.plain).foregroundStyle(
-                        Color.accent
-                    )
-                    .font(.ui(12, .medium))
+                    Button(showLog ? "Hide" : "Show") { showLog.toggle() }.buttonStyle(.plain).foregroundStyle(Color.accent)
+                        .font(.ui(12, .medium))
                 }
-                Text(
-                    showLog ? String(run.log.suffix(6000)) : run.log.split(separator: "\n").last.map(String.init) ?? ""
-                )
-                .font(.ui(11.5, design: .monospaced)).foregroundStyle(Color.dim).textSelection(.enabled)
-                .lineLimit(showLog ? nil : 1).frame(maxWidth: .infinity, alignment: .leading)
+                Text(showLog ? String(run.log.suffix(6000)) : run.log.split(separator: "\n").last.map(String.init) ?? "")
+                    .font(.ui(11.5, design: .monospaced)).foregroundStyle(Color.dim).textSelection(.enabled)
+                    .lineLimit(showLog ? nil : 1).frame(maxWidth: .infinity, alignment: .leading)
             }.panel()
         }
     }
@@ -224,11 +190,7 @@ struct FirmwareSheet: View {
                         ui.console("/ui/core/firmware#status")
                     }.buttonStyle(Quiet())
                 }
-                if run.active {
-                    Button("Hide") { close() }.buttonStyle(Quiet())
-                } else {
-                    Button("Done") { close() }.buttonStyle(Primary())
-                }
+                if run.active { Button("Hide") { close() }.buttonStyle(Quiet()) } else { Button("Done") { close() }.buttonStyle(Primary()) }
             } else {
                 Button("Close") { close() }.keyboardShortcut(.cancelAction).buttonStyle(Quiet())
                 RowSpacer()

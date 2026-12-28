@@ -20,9 +20,7 @@ extension SectionID {
         case .gateways: return row.field("address", "gateway")
         case .interfaces: return [row.field("device"), row.field("media", "link_type")].joined(separator: " · ")
         case .services: return row.field("description")
-        case .blocklists:
-            return row.field("%source_nets", "source_nets") == "—"
-                ? "All networks" : row.field("%source_nets", "source_nets")
+        case .blocklists: return row.field("%source_nets", "source_nets") == "—" ? "All networks" : row.field("%source_nets", "source_nets")
         case .dns, .aliases: return row.firstValue("description", "type", "rr")
         case .nat, .outbound: return row.field("%interface", "interface")
         case .tunnels: return row.field("provider")
@@ -83,12 +81,7 @@ struct ResourcesList: View {
         default: (section.icon, .accent)
         }
     }
-    enum Order: String, CaseIterable {
-        case firewall = "Firewall order"
-        case name = "Name"
-        case address = "Details"
-        case status = "Status"
-    }
+    enum Order: String, CaseIterable { case firewall = "Firewall order", name = "Name", address = "Details", status = "Status" }
     @State private var order = Order.firewall
     var records: [Row] {
         let list = matching
@@ -139,9 +132,7 @@ struct ResourcesList: View {
                 }
                 ForEach(list.indices, id: \.self) { index in
                     let row = list[index]
-                    if index > 0 {
-                        Divider().padding(.leading, section == .logs ? 16 : rowText).padding(.trailing, 16)
-                    }
+                    if index > 0 { Divider().padding(.leading, section == .logs ? 16 : 62).padding(.trailing, 16) }
                     RowHover(selected: isSelected(row)) {
                         HStack(spacing: 9) {
                             Button {
@@ -215,8 +206,7 @@ struct ResourcesList: View {
             }
             Badge(
                 title: state.0, tone: state.1, icon: state.1 == .lime || state.1 == .amber ? "circle.fill" : nil
-            ).fixedSize(horizontal: false, vertical: false).frame(
-                width: compact ? 92 : 112, alignment: .trailing)
+            ).fixedSize(horizontal: false, vertical: false).frame(width: compact ? 92 : 112, alignment: .trailing)
         }.contentShape(Rectangle())
     }
     /// A best guess from the hostname, used only as decoration.
@@ -226,19 +216,15 @@ struct ResourcesList: View {
             (["iphone", "phone", "pixel", "galaxy"], "iphone"), (["ipad", "tablet"], "ipad"),
             (["macbook", "laptop", "thinkpad"], "laptopcomputer"), (["printer", "epson", "brother"], "printer"),
             (["appletv", "apple-tv", "living room tv", "roku", "chromecast"], "tv"),
-            (["speaker", "sonos", "homepod"], "hifispeaker"),
-            (["nas", "synology", "qnap", "server"], "externaldrive.connected.to.line.below"),
+            (["speaker", "sonos", "homepod"], "hifispeaker"), (["nas", "synology", "qnap", "server"], "externaldrive.connected.to.line.below"),
             (["hub", "homeassistant", "hue"], "homekit"), (["cam", "camera"], "video"),
-        ]
-        where words.contains(where: { word in
-            word.count > 3
-                ? name.contains(word) : name.split(whereSeparator: { !$0.isLetter }).contains(Substring(word))
+        ] where words.contains(where: { word in
+            word.count > 3 ? name.contains(word) : name.split(whereSeparator: { !$0.isLetter }).contains(Substring(word))
         }) { return icon }
         return "desktopcomputer"
     }
     @ViewBuilder func logRow(_ row: Row) -> some View {
         let stamp = row.firstValue("__timestamp__", "timestamp")
-
         HStack(spacing: 12) {
             Badge(title: row.field("action").capitalized, tone: row["action"] == "pass" ? .lime : .coral).frame(
                 width: 61, alignment: .leading)
@@ -276,9 +262,7 @@ struct ResourceMenu: View {
             }
             Button("Duplicate", systemImage: "plus.square.on.square") { launch(resource, .duplicate) }
             if section == .aliases {
-                Button("Find rules using this alias", systemImage: "shield") {
-                    ui.go(.rules, query: row.firstValue("name"))
-                }
+                Button("Find rules using this alias", systemImage: "shield") { ui.go(.rules, query: row.firstValue("name")) }
             }
             Divider()
             Button("Delete", systemImage: "trash", role: .destructive) { launch(resource, .remove) }
@@ -298,15 +282,13 @@ struct ResourceMenu: View {
                 model.selectInterface(row.field("device"))
                 ui.go(.overview)
             }
-            Button("New rule for interface", systemImage: "plus") {
-                ui.new(.rule, seed: ["interface": row.field("identifier")])
-            }
+            Button("New rule for interface", systemImage: "plus") { ui.new(.rule, seed: ["interface": row.field("identifier")]) }
             Button("Find interface rules", systemImage: "shield") {
                 ui.go(.rules)
                 ui.interface = row.field("description")
             }
-        } else if section == .rules && [.legacy, .linked].contains(row.origin) {
-            Button("Review migration", systemImage: "arrow.left.arrow.right.square") { ui.reviewMigration(row) }
+        } else if section == .rules && [.legacy,.linked].contains(row.origin) {
+            Button("Review migration", systemImage: "arrow.left.arrow.right.square"){ui.reviewMigration(row)}
             Button("Open legacy editor", systemImage: "macwindow") {
                 ui.console(
                     ConsoleRoute.legacy(row, interfaces: model.rows[.interfaces] ?? []),

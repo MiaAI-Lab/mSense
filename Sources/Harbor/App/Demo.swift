@@ -130,8 +130,7 @@ enum Demo {
         let blocked = i % 3 == 0
         let time = Date().addingTimeInterval(Double(-i * 5)).formatted(date: .omitted, time: .standard)
         return [
-            "__timestamp__": time, "action": blocked ? "block" : "pass", "interface": i % 8 == 3 ? "IoT" : "LAN",
-            "dir": "in",
+            "__timestamp__": time, "action": blocked ? "block" : "pass", "interface": i % 8 == 3 ? "IoT" : "LAN", "dir": "in",
             "src": "192.168.\(i % 8 == 3 ? 30 : 1).\(20+i%8)", "dst": blocked ? "192.0.2.22" : "192.168.1.1",
             "dstport": blocked ? "443" : "53", "protoname": blocked ? "tcp" : "udp",
             "label": blocked ? "Default deny rule" : "Allow local DNS",

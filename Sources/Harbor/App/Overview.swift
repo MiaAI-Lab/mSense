@@ -38,9 +38,9 @@ struct Overview: View {
                     if gateways.isEmpty {
                         EmptyCard(image: "network", title: "No gateways", hint: "No status data has been reported.")
                     }
-                    ForEach(Array(gateways.prefix(4).indices), id: \.self) { i in
+                    ForEach(Array(gateways.prefix(4).enumerated()), id: \.offset) { i, item in
                         if i > 0 { Divider() }
-                        gateway(gateways[i])
+                        gateway(item)
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).panel()
                 Appliance().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).panel()
@@ -100,6 +100,7 @@ struct Overview: View {
     }
 }
 
+/// Glass on the Mac.
 private struct TileSurface: ViewModifier {
     func body(content: Content) -> some View {
         content.glazed(.regular.interactive(), in: .rect(cornerRadius: 20))
@@ -111,37 +112,39 @@ struct HealthCard: View {
     @Environment(Monitor.self) var model
     @Environment(Workspace.self) var ui
     @AppStorage("auto") private var auto = true
+    private var live: Bool {
+        model.live
+    }
     var body: some View {
         let health = model.health
         Adaptive(spacing: 18) {
             HStack(spacing: 18) {
-                Image(systemName: health.icon).symbolRenderingMode(.hierarchical)
-                    .font(.ui(34, .semibold)).foregroundStyle(health.tone)
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 70, height: 70).glazed(
-                        .regular.tint(health.tone.opacity(0.16)), in: .circle)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(health.headline).font(.ui(25, .bold)).tracking(-0.5).foregroundStyle(Color.ink)
-                    Text(health.detail).font(.ui(13.5)).foregroundStyle(Color.dim).lineLimit(3)
-                        .textSelection(.enabled)
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        if model.live {
-                            Image(systemName: auto ? "dot.radiowaves.left.and.right" : "pause.fill")
-                            Text(auto ? "Live · Updated" : "Paused · Updated")
-                            UpdatedTime()
-                        } else {
-                            Image(systemName: "sparkles")
-                            Text("Sample data. Changes never reach a real firewall.")
-                        }
-                    }.font(.ui(12, .medium)).foregroundStyle(model.live && auto ? Color.dim : Color.amber)
-                }
-                Spacer(minLength: 8)
+            Image(systemName: health.icon).symbolRenderingMode(.hierarchical)
+                .font(.ui(34, .semibold)).foregroundStyle(health.tone)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 70, height: 70).glazed(.regular.tint(health.tone.opacity(0.16)), in: .circle)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(health.headline).font(.ui(25, .bold)).tracking(-0.5).foregroundStyle(Color.ink)
+                Text(health.detail).font(.ui(13.5)).foregroundStyle(Color.dim).lineLimit(3)
+                    .textSelection(.enabled)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if live {
+                        Image(systemName: auto ? "dot.radiowaves.left.and.right" : "pause.fill")
+                        Text(auto ? "Live · Updated" : "Paused · Updated")
+                        UpdatedTime()
+                    } else {
+                        Image(systemName: "sparkles")
+                        Text("Sample data. Changes never reach a real firewall.")
+                    }
+                }.font(.ui(12, .medium)).foregroundStyle(live && auto ? Color.dim : Color.amber)
+            }
+            Spacer(minLength: 8)
             }
             action(health).buttonSizing(.automatic).environment(\.tall, false)
         }.padding(.vertical, 8)
     }
     @ViewBuilder func action(_ health: Health) -> some View {
-        if !model.live {
+        if !live {
             Button(model.previewMode ? "Return to firewall" : "Connect firewall") {
                 if model.previewMode { Task { await model.returnFromDemo() } } else { ui.sheet = .settings }
             }.buttonStyle(Primary())
@@ -151,8 +154,7 @@ struct HealthCard: View {
                 Button("Try again") { Task { await model.reload() } }.buttonStyle(Primary()).disabled(model.fetching)
             }
         } else if health.level == .attention {
-            let target =
-                (model.rows[.gateways] ?? []).contains { !Health.online($0) }
+            let target = (model.rows[.gateways] ?? []).contains { !Health.online($0) }
                 ? .gateways : model.issuesByName.first { $0 != .overview } ?? .gateways
             Button("Take a look") { ui.go(target) }.buttonStyle(Primary())
         } else {
@@ -254,10 +256,10 @@ struct Traffic: View {
         VStack(alignment: .leading, spacing: 14) {
             Adaptive(spacing: 14) {
                 HStack(spacing: 14) {
-                    Text("Traffic").titleFont()
-                    if !model.interfaces.isEmpty {
-                        interfacePicker.fixedSize().labelsHidden().help("Choose a network interface")
-                    }
+                Text("Traffic").titleFont()
+                if !model.interfaces.isEmpty {
+                    interfacePicker.fixedSize().labelsHidden().help("Choose a network interface")
+                }
                 }
                 Spacer()
                 GlassTabs(
@@ -303,8 +305,8 @@ struct Traffic: View {
                 get: { model.selected },
                 set: { model.selectInterface($0) })
         ) {
-            ForEach(model.interfaces.indices, id: \.self) { i in
-                let row = model.interfaces[i]
+            // The rows themselves, not their places: another firewall can have fewer.
+            ForEach(Array(model.interfaces.enumerated()), id: \.offset) { _, row in
                 Text(row.field("label") + " · " + row.field("name")).tag(row.field("name"))
             }
         }
@@ -314,10 +316,9 @@ struct Traffic: View {
         return VStack(alignment: .leading, spacing: 3) {
             Label(title, systemImage: icon).foregroundStyle(color).font(.ui(12, .semibold))
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(rate.0).font(.ui(28, .semibold, design: .rounded)).monospacedDigit().foregroundStyle(
-                    Color.ink
-                ).contentTransition(.numericText())
-                Text(rate.1).smallText()
+            Text(rate.0).font(.ui(28, .semibold, design: .rounded)).monospacedDigit().foregroundStyle(
+                Color.ink).contentTransition(.numericText())
+            Text(rate.1).smallText()
             }
         }
     }
@@ -343,20 +344,12 @@ private struct TrafficChart: View {
     var body: some View {
         Chart {
             // Whole-series plots cost a fraction of one mark per sample.
-            AreaPlot(
-                series, x: .value("Time", \.id), y: .value("Mbps", \.incoming), series: .value("Direction", \.down),
-                stacking: .unstacked
-            )
-            .interpolationMethod(.monotone).foregroundStyle(fade(.accent, 0.38))
-            AreaPlot(
-                series, x: .value("Time", \.id), y: .value("Mbps", \.outgoing), series: .value("Direction", \.up),
-                stacking: .unstacked
-            )
-            .interpolationMethod(.monotone).foregroundStyle(fade(.upload, 0.35))
-            LinePlot(
-                series, x: .value("Time", \.id), y: .value("Mbps", \.incoming), series: .value("Direction", \.down)
-            )
-            .lineStyle(StrokeStyle(lineWidth: 2.2)).interpolationMethod(.monotone).foregroundStyle(Color.accent)
+            AreaPlot(series, x: .value("Time", \.id), y: .value("Mbps", \.incoming), series: .value("Direction", \.down), stacking: .unstacked)
+                .interpolationMethod(.monotone).foregroundStyle(fade(.accent, 0.38))
+            AreaPlot(series, x: .value("Time", \.id), y: .value("Mbps", \.outgoing), series: .value("Direction", \.up), stacking: .unstacked)
+                .interpolationMethod(.monotone).foregroundStyle(fade(.upload, 0.35))
+            LinePlot(series, x: .value("Time", \.id), y: .value("Mbps", \.incoming), series: .value("Direction", \.down))
+                .lineStyle(StrokeStyle(lineWidth: 2.2)).interpolationMethod(.monotone).foregroundStyle(Color.accent)
             LinePlot(series, x: .value("Time", \.id), y: .value("Mbps", \.outgoing), series: .value("Direction", \.up))
                 .lineStyle(StrokeStyle(lineWidth: 2)).interpolationMethod(.monotone).foregroundStyle(Color.upload)
             if let s = highlighted {
@@ -386,8 +379,8 @@ private struct TrafficChart: View {
         .chartXSelection(value: $selection).frame(height: 210)
     }
 }
-extension Sample {
+private extension Sample {
     /// Keeps the two lines apart in the chart.
-    fileprivate var down: String { "Download" }
-    fileprivate var up: String { "Upload" }
+    var down: String { "Download" }
+    var up: String { "Upload" }
 }

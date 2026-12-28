@@ -1,4 +1,3 @@
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -59,9 +58,7 @@ struct VPNSheet: View {
                 Text(title).titleFont(20)
                 Text(model.address).smallText()
             }
-            if let file {
-                ready(file)
-            } else {
+            if let file { ready(file) } else {
                 switch task {
                 case .create, .edit: tunnelFields
                 case .bringIn: importFields
@@ -72,7 +69,6 @@ struct VPNSheet: View {
                 ActionBar {
                     if busy { ProgressView().controlSize(.small) }
                     RowSpacer()
-
                     Button("Cancel") { ui.sheet = nil }.keyboardShortcut(.cancelAction).buttonStyle(Quiet())
                     Button(done) { Task { await run() } }.keyboardShortcut(.defaultAction).buttonStyle(Primary())
                 }
@@ -86,9 +82,7 @@ struct VPNSheet: View {
                     let open = url.startAccessingSecurityScopedResource()
                     defer { if open { url.stopAccessingSecurityScopedResource() } }
                     let data = try Data(contentsOf: url)
-                    guard data.count < 65_536, let content = String(data: data, encoding: .utf8) else {
-                        throw Problem("Choose a WireGuard .conf file.")
-                    }
+                    guard data.count < 65_536, let content = String(data: data, encoding: .utf8) else { throw Problem("Choose a WireGuard .conf file.") }
                     text = content
                     if name.isEmpty { name = VPNInput.name(url.deletingPathExtension().lastPathComponent) }
                     issue = ""
@@ -141,33 +135,25 @@ struct VPNSheet: View {
         DisclosureGroup(isExpanded: $advanced) {
             VStack(alignment: .leading, spacing: 14) {
                 field("Port", $port, "51820")
-                field(
-                    "VPN network", $network, "10.10.10.1/24",
-                    note: "The firewall’s own address in the VPN. It must not overlap another network.")
+                field("VPN network", $network, "10.10.10.1/24", note: "The firewall’s own address in the VPN. It must not overlap another network.")
                 field("DNS server for devices", $dns, "192.168.1.1")
             }.padding(.top, 12)
         } label: {
             Text("More settings").fontWeight(.medium)
         }
         if case .edit = task {
-            Text(
-                "Devices keep the settings they were added with. After changing the address, port or network, remove and add them again."
-            ).smallText()
+            Text("Devices keep the settings they were added with. After changing the address, port or network, remove and add them again.").smallText()
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
     @ViewBuilder private var deviceFields: some View {
         field("Name", $name, "iPhone")
         if host.isEmpty || !hadHost {
-            field(
-                "Address of your home on the internet", $host, "home.example.com",
-                note: "A domain name or public IP address.")
+            field("Address of your home on the internet", $host, "home.example.com", note: "A domain name or public IP address.")
         }
         VStack(alignment: .leading, spacing: 8) {
             Text("Use the VPN for").font(.ui(13, .medium))
-            GlassTabs(
-                items: [.init(id: false, title: "Home network"), .init(id: true, title: "All traffic")],
-                selection: $everything, fill: true)
+            GlassTabs(items: [.init(id: false, title: "Home network"), .init(id: true, title: "All traffic")], selection: $everything, fill: true)
             Text(
                 everything
                     ? "Everything this device does online goes through your firewall."
@@ -185,18 +171,12 @@ struct VPNSheet: View {
                 Button("Choose file", systemImage: "folder") { choosing = true }.buttonStyle(Quiet())
             }
             TextEditor(text: $text).font(.ui(12, design: .monospaced)).scrollContentBackground(.hidden)
-                .padding(8).frame(height: 170).fieldSurface(Color.soft.opacity(0.75)).accessibilityLabel(
-                    "Configuration text")
-            Text(
-                "Choose the .conf file or paste its text. It contains a private key, which goes only to your firewall."
-            ).smallText()
+                .padding(8).frame(height: 170).fieldSurface(Color.soft.opacity(0.75)).accessibilityLabel("Configuration text")
+            Text("Choose the .conf file or paste its text. It contains a private key, which goes only to your firewall.").smallText()
                 .fixedSize(horizontal: false, vertical: true)
         }
         if let parsed = try? VPNFile(text), parsed.takesEverything {
-            Notice(
-                message:
-                    "This file covers all internet traffic. mSense adds the connection without rerouting your network. To send traffic through it, assign the interface and add a gateway in the console."
-            )
+            Notice(message: "This file covers all internet traffic. mSense adds the connection without rerouting your network. To send traffic through it, assign the interface and add a gateway in the console.")
         }
     }
 
@@ -204,33 +184,16 @@ struct VPNSheet: View {
 
     @ViewBuilder private func ready(_ file: String) -> some View {
         VStack(spacing: 14) {
-            if let code = Self.code(file) {
-                Image(decorative: code, scale: 1).interpolation(.none).resizable().scaledToFit().frame(
-                    width: 230, height: 230
-                )
-                .padding(12).background(.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .accessibilityElement().accessibilityLabel("QR code for the WireGuard app")
-            }
+            QRCode(text: file, label: "QR code for the WireGuard app")
             Text("On the new device, open the WireGuard app, tap + and scan this code.").multilineTextAlignment(.center)
         }.frame(maxWidth: .infinity)
-        Notice(
-            message: "This is the only time the code is shown. It gives access to your network, so don’t share it.",
-            icon: "key.fill", tint: .amber)
+        Notice(message: "This is the only time the code is shown. It gives access to your network, so don’t share it.", icon: "key.fill", tint: .amber)
         ActionBar {
-            ShareLink(item: VPNDocument(name: name, text: file), preview: SharePreview(name + ".conf")) {
-                Label("Share file", systemImage: "square.and.arrow.up")
-            }
-            .buttonStyle(Quiet())
+            ShareLink(item: VPNDocument(name: name, text: file), preview: SharePreview(name + ".conf")) { Label("Share file", systemImage: "square.and.arrow.up") }
+                .buttonStyle(Quiet())
             RowSpacer()
             Button("Done") { ui.sheet = nil }.keyboardShortcut(.defaultAction).buttonStyle(Primary())
         }
-    }
-    static func code(_ text: String) -> CGImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
-        guard let image = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)) else { return nil }
-        return CIContext().createCGImage(image, from: image.extent)
     }
 
     // MARK: Saving
@@ -255,44 +218,26 @@ struct VPNSheet: View {
         let clean = VPNInput.name(name)
         guard !clean.isEmpty else { throw Problem("Enter a name.") }
         let taken = (model.vpn?.tunnels ?? []).flatMap { [($0.id, $0.name)] + $0.peers.map { ($0.id, $0.name) } }
-        guard !taken.contains(where: { $0.0 != own && $0.1.caseInsensitiveCompare(clean) == .orderedSame }) else {
-            throw Problem("“\(clean)” is already in use.")
-        }
+        guard !taken.contains(where: { $0.0 != own && $0.1.caseInsensitiveCompare(clean) == .orderedSame }) else { throw Problem("“\(clean)” is already in use.") }
         return clean
     }
     private func checkedFields(besides own: VPNTunnel?) throws -> Row {
         let clean = try checkedName(besides: own?.id ?? "")
         let address = host.clean
-        guard VPNInput.host(address) else {
-            throw Problem("Enter a domain name or public IP address for your home, without https:// or a port.")
-        }
+        guard VPNInput.host(address) else { throw Problem("Enter a domain name or public IP address for your home, without https:// or a port.") }
         guard VPNInput.port(port.clean) else { throw Problem("The port must be between 1 and 65535.") }
-        guard !(model.vpn?.tunnels ?? []).contains(where: { $0.id != own?.id && $0.port == port.clean }) else {
-            throw Problem("Another VPN already uses port \(port.clean).")
-        }
+        guard !(model.vpn?.tunnels ?? []).contains(where: { $0.id != own?.id && $0.port == port.clean }) else { throw Problem("Another VPN already uses port \(port.clean).") }
         let changed = network.csv != own?.addresses
         if changed {
-            guard let range = IPv4Network(network.csv.first ?? ""), range.bits <= 30,
-                network.csv.allSatisfy({ $0.contains("/") && Change.addressFamily($0) != nil })
-            else {
+            guard let range = IPv4Network(network.csv.first ?? ""), range.bits <= 30, network.csv.allSatisfy({ $0.contains("/") && Change.addressFamily($0) != nil }) else {
                 throw Problem("Enter the VPN network like 10.10.10.1/24.")
             }
-            guard range.address != range.base, range.address != range.last else {
-                throw Problem(
-                    "Use an address inside the network, such as \(IPv4Network.text(range.base + 1))/\(range.bits).")
-            }
-            let others =
-                model.homeNetworks + [model.wanAddress].compactMap { $0 }
-                + (model.vpn?.tunnels ?? []).filter { $0.id != own?.id }.flatMap {
-                    $0.addresses.compactMap(IPv4Network.init)
-                }
-            guard !others.contains(where: { $0.overlaps(range) }) else {
-                throw Problem("The VPN network overlaps a network you already use.")
-            }
+            guard range.address != range.base, range.address != range.last else { throw Problem("Use an address inside the network, such as \(IPv4Network.text(range.base + 1))/\(range.bits).") }
+            let others = model.homeNetworks + [model.wanAddress].compactMap { $0 }
+                + (model.vpn?.tunnels ?? []).filter { $0.id != own?.id }.flatMap { $0.addresses.compactMap(IPv4Network.init) }
+            guard !others.contains(where: { $0.overlaps(range) }) else { throw Problem("The VPN network overlaps a network you already use.") }
         }
-        guard dns.csv.allSatisfy({ Change.addressFamily($0) != nil && !$0.contains("/") }) else {
-            throw Problem("Enter the DNS server as an IP address.")
-        }
+        guard dns.csv.allSatisfy({ Change.addressFamily($0) != nil && !$0.contains("/") }) else { throw Problem("Enter the DNS server as an IP address.") }
         return [
             "name": clean, "port": port.clean, "tunneladdress": network.csv.joined(separator: ","),
             "endpoint": VPNInput.endpoint(address, port.clean), "peer_dns": dns.csv.joined(separator: ","),
@@ -301,30 +246,21 @@ struct VPNSheet: View {
     private func create() async throws {
         let fields = try checkedFields(besides: nil)
         let keys = VPNKeys()
-        try await model.changeVPN(
-            "Created VPN " + fields.field("name"),
-            "Port " + fields.field("port") + " · " + fields.field("tunneladdress")
-        ) { state in
+        try await model.changeVPN("Created VPN " + fields.field("name"), "Port " + fields.field("port") + " · " + fields.field("tunneladdress")) { state in
             state.enabled = true
             state.tunnels.append(
                 VPNTunnel(
-                    id: UUID().uuidString, name: fields.field("name"), port: fields.field("port"),
-                    addresses: fields.field("tunneladdress").csv,
-                    instance: String(state.tunnels.count), publicKey: keys.open, endpoint: fields.field("endpoint"),
-                    dns: fields.firstValue("peer_dns"), up: true))
+                    id: UUID().uuidString, name: fields.field("name"), port: fields.field("port"), addresses: fields.field("tunneladdress").csv,
+                    instance: String(state.tunnels.count), publicKey: keys.open, endpoint: fields.field("endpoint"), dns: fields.firstValue("peer_dns"), up: true))
         } _: { client in
             try await client.create(
-                fields.merging(["enabled": "1", "privkey": keys.secret, "pubkey": keys.open, "disableroutes": "0"]) {
-                    _, new in new
-                })
+                fields.merging(["enabled": "1", "privkey": keys.secret, "pubkey": keys.open, "disableroutes": "0"]) { _, new in new })
         }
         if model.live { await model.refresh(only: [.interfaces, .rules]) }
     }
     private func save(_ tunnel: VPNTunnel) async throws {
         // An outgoing connection has no address of its own at home.
-        let fields =
-            tunnel.outgoing && host.clean.isEmpty
-            ? ["name": try checkedName(besides: tunnel.id)] : try checkedFields(besides: tunnel)
+        let fields = tunnel.outgoing && host.clean.isEmpty ? ["name": try checkedName(besides: tunnel.id)] : try checkedFields(besides: tunnel)
         try await model.changeVPN("Changed VPN " + fields.field("name"), "WireGuard VPN") { state in
             guard let i = state.tunnels.firstIndex(where: { $0.id == tunnel.id }) else { return }
             state.tunnels[i].name = fields.field("name")
@@ -345,21 +281,15 @@ struct VPNSheet: View {
             state.enabled = true
             state.tunnels.append(
                 VPNTunnel(
-                    id: UUID().uuidString, name: clean, port: parsed.port, addresses: parsed.addresses,
-                    instance: String(state.tunnels.count), up: true,
-                    peers: parsed.peers.map {
-                        VPNPeer(id: UUID().uuidString, name: clean, addresses: $0.allowed, host: $0.host, port: $0.port)
-                    }))
-        } _: {
-            try await $0.bringIn(parsed, name: clean)
-        }
+                    id: UUID().uuidString, name: clean, port: parsed.port, addresses: parsed.addresses, instance: String(state.tunnels.count), up: true,
+                    peers: parsed.peers.map { VPNPeer(id: UUID().uuidString, name: clean, addresses: $0.allowed, host: $0.host, port: $0.port) }))
+        } _: { try await $0.bringIn(parsed, name: clean) }
         text = ""
     }
     private func rename(_ peer: VPNPeer) async throws {
         let clean = try checkedName(besides: peer.id)
         let links = model.links(peer)
-        try await model.changeVPN("Renamed " + peer.name, clean, demo: { $0.edit(peer.id) { $0.name = clean } }) {
-            client in
+        try await model.changeVPN("Renamed " + peer.name, clean, demo: { $0.edit(peer.id) { $0.name = clean } }) { client in
             try await client.change(peer: peer.id, tunnels: links, ["name": clean])
             try await client.apply()
         }
@@ -367,17 +297,11 @@ struct VPNSheet: View {
     private func add(to old: VPNTunnel) async throws {
         let clean = try checkedName()
         let home = host.clean
-        guard VPNInput.host(home) else {
-            throw Problem("Enter a domain name or public IP address for your home, without https:// or a port.")
-        }
+        guard VPNInput.host(home) else { throw Problem("Enter a domain name or public IP address for your home, without https:// or a port.") }
         // Someone may have added a device since this sheet opened, so take the address from a fresh reading.
         await model.readVPN()
-        guard let tunnel = model.vpn?.tunnels.first(where: { $0.id == old.id }) else {
-            throw Problem("This VPN no longer exists.")
-        }
-        guard !tunnel.publicKey.isEmpty, VPNInput.port(tunnel.port) else {
-            throw Problem("This VPN has no key or port. Check it in the console.")
-        }
+        guard let tunnel = model.vpn?.tunnels.first(where: { $0.id == old.id }) else { throw Problem("This VPN no longer exists.") }
+        guard !tunnel.publicKey.isEmpty, VPNInput.port(tunnel.port) else { throw Problem("This VPN has no key or port. Check it in the console.") }
         guard let network = tunnel.network, let free = network.free(besides: tunnel.peers.flatMap(\.addresses)) else {
             throw Problem("There’s no free IPv4 address left in this VPN’s network.")
         }
@@ -387,20 +311,17 @@ struct VPNSheet: View {
         let allowed = everything ? ["0.0.0.0/0", "::/0"] : model.homeNetworks.map(\.cidr) + [network.cidr]
         try await model.changeVPN("Added " + clean, "Device of " + tunnel.name + " · " + free) { state in
             if let i = state.tunnels.firstIndex(where: { $0.id == tunnel.id }) {
-                state.tunnels[i].peers.append(
-                    VPNPeer(id: UUID().uuidString, name: clean, addresses: [free + "/32"], publicKey: keys.open))
+                state.tunnels[i].peers.append(VPNPeer(id: UUID().uuidString, name: clean, addresses: [free + "/32"], publicKey: keys.open))
             }
         } _: { client in
             if tunnel.endpoint.isEmpty { try await client.change(tunnel: tunnel.id, ["endpoint": endpoint]) }
             _ = try await client.addPeer(
-                ["enabled": "1", "name": clean, "pubkey": keys.open, "psk": shared, "tunneladdress": free + "/32"],
-                tunnel: tunnel.id)
+                ["enabled": "1", "name": clean, "pubkey": keys.open, "psk": shared, "tunneladdress": free + "/32"], tunnel: tunnel.id)
             try await client.apply()
         }
         name = clean
         file = VPNFile.device(
-            keys: keys, address: free + "/32", dns: tunnel.dns, server: tunnel.publicKey, shared: shared,
-            allowed: allowed, endpoint: endpoint)
+            keys: keys, address: free + "/32", dns: tunnel.dns, server: tunnel.publicKey, shared: shared, allowed: allowed, endpoint: endpoint)
     }
 }
 

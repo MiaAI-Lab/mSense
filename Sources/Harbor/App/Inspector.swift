@@ -12,8 +12,7 @@ struct Inspector: View {
         case .rules:
             return [
                 ("Interface", model.displayInterface(row.ruleInterface)), ("Direction", direction),
-                ("From", model.displayEndpoint(row, "source")), ("To", model.displayEndpoint(row, "destination")),
-                ("Family", row.family),
+                ("From", model.displayEndpoint(row, "source")), ("To", model.displayEndpoint(row, "destination")), ("Family", row.family),
                 ("Protocol", row.firstValue("protocol", fallback: "Any").uppercased()),
                 ("Action", row.field("action").capitalized), ("Logging", row.flag("log") ? "On" : "Off"),
             ]
@@ -67,8 +66,7 @@ struct Inspector: View {
         case .nat, .outbound:
             return [
                 ("Interface", model.displayInterface(row.ruleInterface)),
-                ("Protocol", row.firstValue("protocol", fallback: "Any")),
-                ("Source", model.displayEndpoint(row, "source")),
+                ("Protocol", row.firstValue("protocol", fallback: "Any")), ("Source", model.displayEndpoint(row, "source")),
                 ("Destination", model.displayEndpoint(row, "destination")), ("Target", row.field("target")),
                 ("Target port", row.field("local-port", "target_port")),
             ]
@@ -102,8 +100,7 @@ struct Inspector: View {
                     ForEach(keys, id: \.self) { key in
                         if key != keys.first { Divider() }
                         HStack(alignment: .top, spacing: 12) {
-                            Text(FormSchema.title(key)).smallText().frame(
-                                width: 92, alignment: .leading)
+                            Text(FormSchema.title(key)).smallText().frame(width: 92, alignment: .leading)
                             Text(row[key] ?? "").font(.ui(12)).textSelection(.enabled)
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -161,9 +158,7 @@ struct Inspector: View {
     func edit(_ resource: Resource) -> some View {
         wide("Edit", "pencil", main: true) { ui.edit(EditRequest(resource: resource, intent: .edit, row: row)) }
     }
-    @ViewBuilder func wide(_ title: String, _ icon: String, main: Bool = false, action: @escaping () -> Void)
-        -> some View
-    {
+    @ViewBuilder func wide(_ title: String, _ icon: String, main: Bool = false, action: @escaping () -> Void) -> some View {
         let button = Button(action: action) { Label(title, systemImage: icon).lineLimit(1).frame(maxWidth: .infinity) }
         if main { button.buttonStyle(Primary()) } else { button.buttonStyle(Quiet()) }
     }
@@ -185,10 +180,11 @@ struct CopyLine: View {
                 Spacer(minLength: 6)
                 Text(value).font(.ui(12.5, .medium)).monospacedDigit().multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)
-
-                Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.ui(10))
-                    .foregroundStyle(copied ? Color.lime : Color.dim).opacity(over || copied ? 1 : 0)
-                    .accessibilityLabel(copied ? "Copied" : "")
+                if copied || true {
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.ui(10))
+                        .foregroundStyle(copied ? Color.lime : Color.dim).opacity(over || copied ? 1 : 0)
+                        .accessibilityLabel(copied ? "Copied" : "")
+                }
             }.padding(.horizontal, 8).padding(.vertical, 10).contentShape(Rectangle())
         }.buttonStyle(.plain).onHover { over = $0 }.help("Copy \(label.lowercased())")
             .accessibilityHint("Copies this value")

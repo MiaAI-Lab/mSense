@@ -8,7 +8,7 @@ struct RuleSnapshot: Sendable {
     var legacy: [Row] = []
     var native: [Row] = []
     var forwards: [Row] = []
-    var groups: [String: Int] = [:]
+    var groups: [String:Int] = [:]
     var groupInterfaces: Set<String> = []
     var schedules: Set<String> = []
     var hasFilter = false
@@ -55,27 +55,25 @@ private final class SnapshotReader: NSObject, XMLParserDelegate {
     private var excluded = 0
     private var child: [Bool] = []
 
-    func parser(
-        _ parser: XMLParser, didStartElement name: String, namespaceURI: String?,
-        qualifiedName qName: String?, attributes attrs: [String: String] = [:]
-    ) {
+    func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?,
+        qualifiedName qName: String?, attributes attrs: [String:String] = [:]) {
         if path.count >= 80 || (path.isEmpty && name != "opnsense") {
             valid = false
             parser.abortParsing()
             return
         }
-        if !child.isEmpty { child[child.count - 1] = true }
+        if !child.isEmpty {child[child.count - 1] = true}
         child.append(false)
         path.append(name)
         current = path.joined(separator: "/")
         if current == "opnsense/OPNsense/Firewall/Filter" { value.hasFilter = true }
-        if [legacy, native, forward, group].contains(current) {
+        if [legacy,native,forward,group].contains(current) {
             branch = current
             depth = path.count
             record = [:]
             if let id = attrs["uuid"] { record["@uuid"] = id }
         }
-        if [legacy, native, revision].contains(current) { excluded = path.count }
+        if [legacy,native,revision].contains(current) { excluded = path.count }
         if excluded == 0 {
             rest.update(data: Data(("<" + name + "\0").utf8))
             for k in attrs.keys.sorted() {
@@ -83,36 +81,23 @@ private final class SnapshotReader: NSObject, XMLParserDelegate {
             }
         }
         let leaf = path.last ?? ""
-        collecting =
-            (!branch.isEmpty && JSONFields.visible(leaf)
-                && !path.dropFirst(depth).contains(where: {
-                    ["created", "updated"].contains($0) || !JSONFields.visible($0)
-                }))
-            || [
-                "opnsense/revision/time", "opnsense/system/backupcount", "opnsense/schedules/schedule/name",
-                "opnsense/hasync/synchronizetoip", "opnsense/hasync/synchronizepeerip",
-            ].contains(current)
+        collecting = (!branch.isEmpty && JSONFields.visible(leaf)
+            && !path.dropFirst(depth).contains(where: { ["created","updated"].contains($0) || !JSONFields.visible($0) }))
+            || ["opnsense/revision/time", "opnsense/system/backupcount", "opnsense/schedules/schedule/name",
+            "opnsense/hasync/synchronizetoip", "opnsense/hasync/synchronizepeerip"].contains(current)
             || (path.count == 4 && path[1] == "interfaces" && name == "type")
         text = ""
     }
     func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if collecting { text += string }
+        if collecting {text += string}
         if excluded == 0 && !string.clean.isEmpty { rest.update(data: Data(string.utf8)) }
     }
     func parser(_ parser: XMLParser, foundCDATA data: Data) {
-        guard let s = String(data: data, encoding: .utf8) else {
-            valid = false
-            parser.abortParsing()
-            return
-        }
+        guard let s = String(data: data, encoding: .utf8) else { valid = false; parser.abortParsing(); return }
         self.parser(parser, foundCharacters: s)
     }
     func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName qName: String?) {
-        guard !path.isEmpty, let hasChildren = child.popLast() else {
-            valid = false
-            parser.abortParsing()
-            return
-        }
+        guard !path.isEmpty, let hasChildren = child.popLast() else { valid = false; parser.abortParsing(); return }
         if excluded == 0 { rest.update(data: Data(("\0/" + name + "\0").utf8)) }
         if excluded == path.count { excluded = 0 }
         if current == branch && !branch.isEmpty {
@@ -121,7 +106,7 @@ private final class SnapshotReader: NSObject, XMLParserDelegate {
             case native: value.native.append(record)
             case forward: value.forwards.append(record)
             case group:
-                if let id = record["ifname"], !id.isEmpty { value.groups[id] = Int(record["sequence"] ?? "") ?? 0 }
+                if let id = record["ifname"], !id.isEmpty {value.groups[id] = Int(record["sequence"] ?? "") ?? 0}
             default: break
             }
             branch = ""
@@ -131,17 +116,11 @@ private final class SnapshotReader: NSObject, XMLParserDelegate {
                 let key = path.dropFirst(depth).joined(separator: ".")
                 if record[key] != nil { valid = false }
                 record[key] = text
-            } else if current == "opnsense/revision/time" {
-                value.revision = text
-            } else if current == "opnsense/system/backupcount" {
-                value.retention = Int(text) ?? 0
-            } else if current == "opnsense/schedules/schedule/name" {
-                value.schedules.insert(text)
-            } else if path.count == 4 && path[1] == "interfaces" && text == "group" {
-                value.groupInterfaces.insert(path[2])
-            } else if current.hasPrefix("opnsense/hasync/") && !text.isEmpty {
-                value.hasSync = true
-            }
+            } else if current == "opnsense/revision/time" { value.revision = text }
+            else if current == "opnsense/system/backupcount" { value.retention = Int(text) ?? 0 }
+            else if current == "opnsense/schedules/schedule/name" { value.schedules.insert(text) }
+            else if path.count == 4 && path[1] == "interfaces" && text == "group" { value.groupInterfaces.insert(path[2]) }
+            else if current.hasPrefix("opnsense/hasync/") && !text.isEmpty {value.hasSync = true}
         }
         text = ""
         collecting = false
@@ -161,12 +140,12 @@ struct HistoryRevision: Equatable, Sendable {
     init?(object: Object) {
         guard let id = object["id"] as? String, let time = JSONFields.text(object["time"]),
             PolicyClient.validRevision(time), id.hasPrefix("config-"), id.hasSuffix(".xml"),
-            id.utf8.allSatisfy({ $0 < 128 }),
+            id.utf8.allSatisfy({$0 < 128}),
             PolicyClient.validRevision(String(id.dropFirst(7).dropLast(4))),
             let fileTime = Double(String(id.dropFirst(7).dropLast(4))), let stamp = Double(time),
             abs(fileTime - stamp) < 0.1,
             let bytes = Int(JSONFields.text(object["filesize"]) ?? ""), (1...RuleSnapshot.limit).contains(bytes)
-        else { return nil }
+        else {return nil}
         self.id = id
         self.time = time
         self.bytes = bytes
@@ -176,15 +155,15 @@ struct HistoryRevision: Equatable, Sendable {
         let result = try await client.get("core/backup/backups/this")
         guard let objects = result["items"] as? [Object], let first = objects.first,
             let latest = Self(object: first)
-        else { throw Problem("No verifiable configuration history. Check backup retention and API privileges.") }
+        else {throw Problem("No verifiable configuration history. Check backup retention and API privileges.")}
         return latest
     }
 
-    func read(_ client: PolicyClient) async throws -> (snapshot: RuleSnapshot, data: Data) {
+    func read(_ client: PolicyClient) async throws -> (snapshot:RuleSnapshot, data:Data) {
         let data = try await client.send("core/backup/download/this/" + id, nil)
         guard bytes == data.count else { throw Problem("The configuration download was incomplete.") }
         let snapshot = try RuleSnapshot.parse(data)
-        guard snapshot.revision == time else { throw Problem("The downloaded backup is from a different revision.") }
-        return (snapshot, data)
+        guard snapshot.revision == time else {throw Problem("The downloaded backup is from a different revision.")}
+        return (snapshot,data)
     }
 }
