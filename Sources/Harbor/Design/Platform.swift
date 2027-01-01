@@ -43,6 +43,17 @@ enum Clipboard {
             UIPasteboard.general.string = text
         #endif
     }
+    /// Stays out of clipboard histories and off other devices. On iPhone and iPad it's gone after a minute.
+    static func copy(secret: String) {
+        #if os(macOS)
+            NSPasteboard.general.prepareForNewContents(with: .currentHostOnly)
+            NSPasteboard.general.setString(secret, forType: .string)
+            NSPasteboard.general.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+        #else
+            UIPasteboard.general.setItems(
+                [["public.utf8-plain-text": secret]], options: [.localOnly: true, .expirationDate: Date(timeIntervalSinceNow: 60)])
+        #endif
+    }
 }
 
 extension Color {

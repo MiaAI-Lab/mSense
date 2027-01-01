@@ -43,6 +43,8 @@ struct ConnectionSheet: View {
     @AppStorage("aiProvider") private var ai = ""
     @State private var info = ""
     @State private var issue = ""
+    /// The person confirmed that the saved login may be shown. Lasts until Settings close.
+    @State private var unlocked = false
     @AppStorage("harborStyle") var style = Theme.standard
     @AppStorage(Accent.key) private var accentHex = Accent.standard
     @AppStorage("auto") var auto = true
@@ -118,11 +120,11 @@ struct ConnectionSheet: View {
                         }
                         GridRow {
                             Text("API key").fontWeight(.medium)
-                            SecureField("Key", text: $draft.key).technical().inputStyle()
+                            SecretField("API key", text: $draft.key, saved: blank ? "" : model.profile.key, unlocked: $unlocked, issue: $issue)
                         }
                         GridRow {
                             Text("API secret").fontWeight(.medium)
-                            SecureField("Secret", text: $draft.secret).technical().inputStyle()
+                            SecretField("API secret", text: $draft.secret, saved: blank ? "" : model.profile.secret, unlocked: $unlocked, issue: $issue)
                         }
                     }
                     if !info.isEmpty { Text(info).smallText() }
@@ -263,9 +265,12 @@ struct ConnectionSheet: View {
             }.panel()
         }.switches().sheetFit(545, padding: 23, height: 840, grows: true)
             // The page can be kept after closing, so it follows a firewall that was forgotten or came from the Mac.
-            .onChange(of: model.profile.login) { draft = model.profile }
+            .onChange(of: model.profile.login) { (draft, unlocked) = (model.profile, false) }
             .onAppear { if adding { clear(Profile()) } }
-            .onDisappear { ui?.adding = false }
+            .onDisappear {
+                ui?.adding = false
+                unlocked = false
+            }
             .sheetBar(
                 "Settings", model.live ? "OPNsense " + model.firmware : model.previewMode ? "Demo" : "Connect your first firewall",
                 closable: !model.busy

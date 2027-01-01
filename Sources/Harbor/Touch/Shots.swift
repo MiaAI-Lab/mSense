@@ -39,6 +39,7 @@ import UserNotifications
         case "vpn": ui.go(.tunnels)
         case "limits": ui.go(.limits)
         case "limit": ui.sheet = .limit(LimitRequest(address: "192.168.1.25", down: 20_000))
+        case "settings": ui.sheet = .settings
         case "update": ui.sheet = .firmware
         case "device": ui.inspect(.devices, Demo.devices[5])
         case "film":

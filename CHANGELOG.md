@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.1 - 2 January 2027
+
+### Added
+
+- **See your API key and secret.** In **Settings**, under **Firewall connection**, the eye button shows the saved key or secret and the copy button copies it. mSense asks for Touch ID, Face ID or the password of your device first. Works on Mac, iPhone and iPad.
+- A shown key or secret is hidden again when the app goes to the background. A copied one is not shared with your other Apple devices, and on iPhone and iPad it leaves the clipboard after a minute.
+
+### Fixed
+
+- On iPhone and iPad, typing an API key no longer brings up "Use Strong Password?", which could cut off what you typed.
+
 ## 1.2.0 - 28 December 2026
 
 ### Added

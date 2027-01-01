@@ -390,6 +390,7 @@ Widgets and alerts read the firewall directly, without a server in between. So t
 ## Privacy and security
 
 - The address, key and secret are stored in the Keychain of your device. They are not synced. Only pairing copies them, straight from your Mac to your iPhone or iPad, encrypted.
+- You can show or copy a saved key and secret in **Settings**. mSense asks for Touch ID, Face ID or the password of your device first. On iPhone and iPad, a copied value leaves the clipboard after a minute.
 - Away from home, connect through a VPN. Do not open the firewall's web interface to the internet.
 - mSense talks to your firewall, and to an AI only if you set one up and ask it something. It has no accounts, analytics or servers of its own.
 - Ask AI conversations are saved on the device where you asked, until you delete them.

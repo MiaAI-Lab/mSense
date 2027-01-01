@@ -5,6 +5,28 @@ import XCTest
 
 /// Several firewalls. Everything here uses a list in memory and an address where nothing answers.
 @MainActor final class FirewallTests: XCTestCase {
+    /// A saved login is never shown without asking, also not after a letter was added to it.
+    func testSavedLoginAsksBeforeItIsShown() {
+        var gate = SecretGate("abc", saved: "abc")
+        XCTAssertTrue(gate.guarded)
+        gate.changed(to: "abcd", saved: "abc")
+        XCTAssertTrue(gate.guarded)
+        gate.changed(to: "", saved: "abc")
+        XCTAssertFalse(gate.guarded)
+        gate.changed(to: "new", saved: "abc")
+        XCTAssertFalse(gate.guarded)
+        gate.changed(to: "abc", saved: "abc")
+        XCTAssertTrue(gate.guarded)
+        // Nothing is saved for a firewall that is being added.
+        XCTAssertFalse(SecretGate("", saved: "").guarded || SecretGate("typed", saved: "").guarded)
+    }
+    func testShownKeyKeepsEveryCharacter() {
+        let key = "ab+/cd==0123"
+        let shown = SecretField.wrapping(key)
+        XCTAssertEqual(shown.replacingOccurrences(of: "\u{200B}", with: ""), key)
+        XCTAssertEqual(shown.unicodeScalars.filter { $0 == "\u{200B}" }.count, key.count - 1)
+    }
+
     private var saved: [Profile] = []
     private func firewall(_ port: Int, _ name: String? = nil) -> Profile {
         Profile(address: "https://127.0.0.1:\(port)", key: "k\(port)", secret: "s", name: name)
